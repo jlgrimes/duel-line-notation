@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "cardScripts": {
+    "repository": "https://github.com/ProjectIgnis/CardScripts.git",
+    "commit": "55607ee511d9697b6eac5dbb689deaa5be712826",
+    "license": "AGPL-3.0-or-later"
+  },
+  "cardDatabase": {
+    "repository": "https://github.com/ProjectIgnis/BabelCDB.git",
+    "commit": "8d60901db521eb4183ca72560c01a70a6386c98c",
+    "license": null
+  }
+}

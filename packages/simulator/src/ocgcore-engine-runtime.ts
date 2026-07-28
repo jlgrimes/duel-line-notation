@@ -8,6 +8,11 @@ import {
   type EngineWorkerRequest,
   type EngineWorkerResponse,
 } from "./engine-protocol.js";
+import {
+  loadMitsurugiCardBundle,
+  type MitsurugiCardBundle,
+  type OcgcoreCardRecord,
+} from "./mitsurugi-card-bundle.js";
 import type { PlaybackFrame, VisualFieldSlot } from "@dln/notation";
 
 interface OcgcoreModule {
@@ -20,6 +25,12 @@ interface OcgcoreModule {
     returnType: "number" | null,
     argumentTypes: Array<"number">,
   ): (...arguments_: number[]) => number;
+  _dln_ocg_set_card_setcodes?: unknown;
+  _dln_ocg_set_script?: unknown;
+  _dln_ocg_clear_scripts?: unknown;
+  _dln_ocg_load_script?: unknown;
+  _dln_ocg_clear_log?: unknown;
+  _dln_ocg_get_log?: unknown;
 }
 
 interface OcgcoreFactoryOptions {
@@ -46,7 +57,7 @@ interface OcgcoreBindings {
     rightScale: number,
     linkMarker: number,
   ): number;
-  clearCardData(): number;
+  clearCardData(): void;
   create(
     seedLow: number,
     seedHigh: number,
@@ -83,6 +94,15 @@ interface OcgcoreBindings {
   ): number;
 }
 
+interface OcgcoreScriptBindings {
+  setCardSetcodes(code: number, setcodesPointer: number, count: number): number;
+  setScript(namePointer: number, sourcePointer: number, sourceLength: number): number;
+  clearScripts(): void;
+  loadScript(handle: number, namePointer: number): number;
+  clearLog(): void;
+  getLog(lengthPointer: number): number;
+}
+
 interface OcgcorePacket {
   type: number;
   payload: Uint8Array;
@@ -115,6 +135,7 @@ export interface OcgcorePacketSummary {
 const CARD_CODE = 15025844;
 const CARD_NAME = "Mystical Elf";
 const CARD_ALIAS = "ELF";
+const MITSURUGI_ALIAS = "ARAMASA";
 
 const LOCATION_DECK = 0x01;
 const LOCATION_HAND = 0x02;
@@ -242,12 +263,38 @@ function bindModule(module: OcgcoreModule): OcgcoreBindings {
   };
 }
 
+function bindScriptModule(module: OcgcoreModule): OcgcoreScriptBindings | null {
+  if (
+    typeof module._dln_ocg_set_card_setcodes !== "function"
+    || typeof module._dln_ocg_set_script !== "function"
+    || typeof module._dln_ocg_clear_scripts !== "function"
+    || typeof module._dln_ocg_load_script !== "function"
+    || typeof module._dln_ocg_clear_log !== "function"
+    || typeof module._dln_ocg_get_log !== "function"
+  ) {
+    return null;
+  }
+  return {
+    setCardSetcodes: module.cwrap("dln_ocg_set_card_setcodes", "number", numberArguments(3)) as OcgcoreScriptBindings["setCardSetcodes"],
+    setScript: module.cwrap("dln_ocg_set_script", "number", numberArguments(3)) as OcgcoreScriptBindings["setScript"],
+    clearScripts: module.cwrap("dln_ocg_clear_scripts", null, []) as OcgcoreScriptBindings["clearScripts"],
+    loadScript: module.cwrap("dln_ocg_load_script", "number", numberArguments(2)) as OcgcoreScriptBindings["loadScript"],
+    clearLog: module.cwrap("dln_ocg_clear_log", null, []) as OcgcoreScriptBindings["clearLog"],
+    getLog: module.cwrap("dln_ocg_get_log", "number", ["number"]) as OcgcoreScriptBindings["getLog"],
+  };
+}
+
 export class OcgcoreEngineRuntime {
   private currentSnapshot = copySnapshot(INITIAL_ENGINE_SNAPSHOT);
   private module: OcgcoreModule | null = null;
   private bindings: OcgcoreBindings | null = null;
+  private scriptBindings: OcgcoreScriptBindings | null = null;
   private duelHandle = 0;
   private pendingPrompt: SupportedPrompt | null = null;
+  private activeCardCode = CARD_CODE;
+  private activeCardName = CARD_NAME;
+  private activeCardAlias = CARD_ALIAS;
+  private activeCardLevel = 4;
 
   snapshot(): EngineSnapshot {
     return copySnapshot(this.currentSnapshot);
@@ -260,6 +307,10 @@ export class OcgcoreEngineRuntime {
       return { requestId: request.requestId, ok: true, snapshot: this.snapshot(), events };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
+      const coreDiagnostic = this.readAndClearCoreLog();
+      if (coreDiagnostic) {
+        events.push({ type: "log", level: "error", message: "ocgcore diagnostic", detail: coreDiagnostic });
+      }
       this.currentSnapshot = { ...this.currentSnapshot, phase: "error", statusMessage: message, prompt: null };
       events.push(
         { type: "log", level: "error", message: "ocgcore worker failed", detail: message },
@@ -286,7 +337,12 @@ export class OcgcoreEngineRuntime {
     this.destroyDuel();
     this.module = null;
     this.bindings = null;
+    this.scriptBindings = null;
     this.pendingPrompt = null;
+    this.activeCardCode = CARD_CODE;
+    this.activeCardName = CARD_NAME;
+    this.activeCardAlias = CARD_ALIAS;
+    this.activeCardLevel = 4;
     this.currentSnapshot = {
       phase: "starting",
       statusMessage: "Loading real ocgcore…",
@@ -321,6 +377,7 @@ export class OcgcoreEngineRuntime {
     this.module = loadedModule;
     const bindings = bindModule(loadedModule);
     this.bindings = bindings;
+    this.scriptBindings = bindScriptModule(loadedModule);
     const major = bindings.versionMajor();
     const minor = bindings.versionMinor();
     if (major !== 11 || minor !== 0) {
@@ -328,17 +385,50 @@ export class OcgcoreEngineRuntime {
     }
     events.push({ type: "log", level: "success", message: "Real ocgcore WASM loaded", detail: `Project Ignis API ${major}.${minor}.` });
 
-    bindings.clearCardData();
-    if (bindings.setCardData(CARD_CODE, 0, 0x11, 4, 0x10, 0x02, 0, 800, 2000, 0, 0, 0) !== 1) {
-      throw new Error(`Could not register ${CARD_NAME} with the engine card reader.`);
+    let mitsurugiBundle: MitsurugiCardBundle | null = null;
+    if (this.scriptBindings) {
+      const loadedBundle = await loadMitsurugiCardBundle();
+      mitsurugiBundle = loadedBundle;
+      this.registerMitsurugiBundle(loadedBundle);
+      const bootstrapCard = loadedBundle.cards.find((card) => card.code === loadedBundle.bootstrapCardCode);
+      if (!bootstrapCard) throw new Error("The Mitsurugi bootstrap card is missing.");
+      this.activeCardCode = bootstrapCard.code;
+      this.activeCardName = bootstrapCard.name;
+      this.activeCardAlias = MITSURUGI_ALIAS;
+      this.activeCardLevel = bootstrapCard.level;
+      events.push({
+        type: "log",
+        level: "success",
+        message: "Mitsurugi data registered",
+        detail: `${loadedBundle.cards.length} cards and ${loadedBundle.scripts.length} Lua scripts from pinned Project Ignis revisions.`,
+      });
+    } else {
+      bindings.clearCardData();
+      if (bindings.setCardData(CARD_CODE, 0, 0x11, 4, 0x10, 0x02, 0, 800, 2000, 0, 0, 0) !== 1) {
+        throw new Error(`Could not register ${CARD_NAME} with the engine card reader.`);
+      }
+      events.push({
+        type: "log",
+        level: "info",
+        message: "Legacy ocgcore asset detected",
+        detail: "Using the scriptless Mystical Elf bootstrap until the refreshed WASM bridge is published.",
+      });
     }
 
     this.duelHandle = bindings.create(0x12345678, 0x9abcdef0, 0, 0, 8000, 1, 1);
     if (this.duelHandle <= 0) throw new Error("ocgcore could not allocate a duel.");
     events.push({ type: "log", level: "success", message: "Duel allocated", detail: `Engine handle ${this.duelHandle}.` });
 
-    if (bindings.newCard(this.duelHandle, 0, 0, CARD_CODE, 0, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE) !== 1
-      || bindings.newCard(this.duelHandle, 1, 0, CARD_CODE, 1, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE) !== 1) {
+    if (mitsurugiBundle) {
+      for (const scriptName of mitsurugiBundle.baseScripts) {
+        if (this.loadRegisteredScript(scriptName) !== 1) {
+          throw new Error(`ocgcore could not load the base script ${scriptName}.`);
+        }
+      }
+    }
+
+    if (bindings.newCard(this.duelHandle, 0, 0, this.activeCardCode, 0, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE) !== 1
+      || bindings.newCard(this.duelHandle, 1, 0, this.activeCardCode, 1, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE) !== 1) {
       throw new Error("ocgcore could not load the deterministic bootstrap decks.");
     }
     if (bindings.start(this.duelHandle) !== 1) throw new Error("ocgcore rejected the duel start request.");
@@ -363,12 +453,91 @@ export class OcgcoreEngineRuntime {
       prompt: this.pendingPrompt.prompt,
     };
     events.push(
-      { type: "log", level: "success", message: "Real opening hand queried", detail: `${CARD_NAME} is in player 0's hand according to ocgcore.` },
+      { type: "log", level: "success", message: "Real opening hand queried", detail: `${this.activeCardName} is in player 0's hand according to ocgcore.` },
       { type: "log", level: "success", message: "Engine choice decoded", detail: this.pendingPrompt.prompt.title },
       { type: "initialized", engineVersion },
       { type: "board-updated", frameKey: board.key },
       { type: "status", phase: "ready", message: this.currentSnapshot.statusMessage },
     );
+  }
+
+  private registerMitsurugiBundle(bundle: MitsurugiCardBundle): void {
+    if (!this.bindings || !this.scriptBindings) {
+      throw new Error("The ocgcore script bridge is unavailable.");
+    }
+    this.bindings.clearCardData();
+    this.scriptBindings.clearScripts();
+    this.scriptBindings.clearLog();
+    for (const card of bundle.cards) this.registerCard(card);
+    for (const script of bundle.scripts) this.registerScript(script.name, script.source);
+  }
+
+  private registerCard(card: OcgcoreCardRecord): void {
+    if (!this.bindings || !this.scriptBindings) {
+      throw new Error("The ocgcore script bridge is unavailable.");
+    }
+    const race = BigInt(card.race);
+    const raceLow = Number(race & 0xffff_ffffn);
+    const raceHigh = Number((race >> 32n) & 0xffff_ffffn);
+    if (this.bindings.setCardData(
+      card.code,
+      card.alias,
+      card.type,
+      card.level,
+      card.attribute,
+      raceLow,
+      raceHigh,
+      card.attack,
+      card.defense,
+      card.leftScale,
+      card.rightScale,
+      card.linkMarker,
+    ) !== 1) {
+      throw new Error(`Could not register ${card.name} card data.`);
+    }
+
+    const packedSetcodes = new Uint16Array(card.setcodes);
+    const bytes = new Uint8Array(packedSetcodes.buffer);
+    const result = this.withAllocatedBytes(bytes, (pointer) =>
+      this.scriptBindings!.setCardSetcodes(card.code, pointer, packedSetcodes.length));
+    if (result !== 1) throw new Error(`Could not register ${card.name} setcodes.`);
+  }
+
+  private registerScript(name: string, source: string): void {
+    if (!this.scriptBindings) throw new Error("The ocgcore script bridge is unavailable.");
+    const encoder = new TextEncoder();
+    const nameBytes = encoder.encode(`${name}\0`);
+    const sourceBytes = encoder.encode(source);
+    const result = this.withAllocatedBytes(nameBytes, (namePointer) =>
+      this.withAllocatedBytes(sourceBytes, (sourcePointer) =>
+        this.scriptBindings!.setScript(namePointer, sourcePointer, sourceBytes.byteLength)));
+    if (result !== 1) throw new Error(`Could not register Lua script ${name}.`);
+  }
+
+  private loadRegisteredScript(name: string): number {
+    if (!this.scriptBindings || this.duelHandle <= 0) return 0;
+    const nameBytes = new TextEncoder().encode(`${name}\0`);
+    return this.withAllocatedBytes(nameBytes, (pointer) =>
+      this.scriptBindings!.loadScript(this.duelHandle, pointer));
+  }
+
+  private withAllocatedBytes<T>(bytes: Uint8Array, operation: (pointer: number) => T): T {
+    if (!this.module) throw new Error("The ocgcore module is not loaded.");
+    const pointer = this.module._malloc(Math.max(1, bytes.byteLength));
+    try {
+      if (bytes.byteLength > 0) this.module.HEAPU8.set(bytes, pointer);
+      return operation(pointer);
+    } finally {
+      this.module._free(pointer);
+    }
+  }
+
+  private readAndClearCoreLog(): string | null {
+    if (!this.scriptBindings) return null;
+    const bytes = this.readBuffer(this.scriptBindings.getLog, []);
+    this.scriptBindings.clearLog();
+    if (bytes.byteLength === 0) return null;
+    return new TextDecoder().decode(bytes);
   }
 
   private performAction(promptId: string, optionId: string, events: EngineEvent[]): void {
@@ -396,7 +565,7 @@ export class OcgcoreEngineRuntime {
     const hasFieldCard = this.hasFieldCard();
     const board = this.buildBoard(!hadFieldCard && hasFieldCard);
     const statusMessage = nextPrompt?.prompt.title
-      ?? (hasFieldCard ? `${CARD_NAME} was Normal Summoned by ocgcore` : "Engine choice resolved");
+      ?? (hasFieldCard ? `${this.activeCardName} was Normal Summoned by ocgcore` : "Engine choice resolved");
 
     this.currentSnapshot = {
       ...this.currentSnapshot,
@@ -457,17 +626,17 @@ export class OcgcoreEngineRuntime {
     const controller = payload[10]!;
     const location = payload[11]!;
     const sequence = view.getUint32(12, true);
-    if (code !== CARD_CODE || controller !== 0 || location !== LOCATION_HAND) return null;
+    if (code !== this.activeCardCode || controller !== 0 || location !== LOCATION_HAND) return null;
 
     const optionId = `normal-summon-${code}-${sequence}`;
     return {
       prompt: {
         id: "idle-command-player-0",
         title: "Choose an action",
-        detail: `${CARD_NAME} is in your hand. Pick one of the legal actions reported by ocgcore.`,
+        detail: `${this.activeCardName} is in your hand. Pick one of the legal actions reported by ocgcore.`,
         kind: "action",
         cardCode: code,
-        options: [{ id: optionId, label: `Normal Summon ${CARD_NAME}`, detail: "Begin a real Normal Summon through the engine." }],
+        options: [{ id: optionId, label: `Normal Summon ${this.activeCardName}`, detail: "Begin a real Normal Summon through the engine." }],
       },
       choices: [{ optionId, response: uint32Response(0) }],
     };
@@ -488,7 +657,7 @@ export class OcgcoreEngineRuntime {
       options.push({
         id: optionId,
         label: `M${sequence + 1}`,
-        detail: `Place ${CARD_NAME} in Main Monster Zone ${sequence + 1}.`,
+        detail: `Place ${this.activeCardName} in Main Monster Zone ${sequence + 1}.`,
       });
       choices.push({
         optionId,
@@ -502,7 +671,7 @@ export class OcgcoreEngineRuntime {
         title: "Choose a monster zone",
         detail: "ocgcore is waiting for the exact zone. The selected zone will be sent back as a three-byte place response.",
         kind: "zone",
-        cardCode: CARD_CODE,
+        cardCode: this.activeCardCode,
         options,
       },
       choices,
@@ -548,24 +717,24 @@ export class OcgcoreEngineRuntime {
     const fieldSlot = fieldCard ? this.fieldSlotForSequence(fieldCard.sequence) : null;
 
     const cards: PlaybackFrame["cards"] = [];
-    if (handCard?.code === CARD_CODE) {
+    if (handCard?.code === this.activeCardCode) {
       cards.push({
-        id: "ocgcore-mystical-elf",
-        alias: CARD_ALIAS,
-        name: CARD_NAME,
+        id: `ocgcore-card-${this.activeCardCode}`,
+        alias: this.activeCardAlias,
+        name: this.activeCardName,
         kind: "monster",
-        level: 4,
+        level: this.activeCardLevel,
         zone: "H",
         faceUp: true,
       });
     }
-    if (fieldCard?.code === CARD_CODE && fieldSlot) {
+    if (fieldCard?.code === this.activeCardCode && fieldSlot) {
       cards.push({
-        id: "ocgcore-mystical-elf",
-        alias: CARD_ALIAS,
-        name: CARD_NAME,
+        id: `ocgcore-card-${this.activeCardCode}`,
+        alias: this.activeCardAlias,
+        name: this.activeCardName,
         kind: "monster",
-        level: 4,
+        level: this.activeCardLevel,
         zone: "F",
         fieldSlot,
         faceUp: (fieldCard.position & POS_FACEUP) !== 0,
@@ -575,13 +744,13 @@ export class OcgcoreEngineRuntime {
     return {
       key: fieldCard ? `ocgcore-after-normal-summon-${fieldCard.sequence}` : "ocgcore-opening-hand",
       stepNumber: fieldCard ? 1 : 0,
-      label: fieldCard ? `${CARD_NAME} Normal Summoned` : "Real ocgcore opening hand",
-      expression: fieldCard && fieldSlot ? `NS ${CARD_ALIAS}:H>F@${fieldSlot}` : `DRAW ${CARD_ALIAS}:D>H`,
+      label: fieldCard ? `${this.activeCardName} Normal Summoned` : "Real ocgcore opening hand",
+      expression: fieldCard && fieldSlot ? `NS ${this.activeCardAlias}:H>F@${fieldSlot}` : `DRAW ${this.activeCardAlias}:D>H`,
       lp: 8000,
       cards,
-      activeAliases: fieldCard ? [CARD_ALIAS] : [],
+      activeAliases: fieldCard ? [this.activeCardAlias] : [],
       movements: movedToField && fieldCard
-        ? [{ cardId: "ocgcore-mystical-elf", alias: CARD_ALIAS, from: "H", to: "F" }]
+        ? [{ cardId: `ocgcore-card-${this.activeCardCode}`, alias: this.activeCardAlias, from: "H", to: "F" }]
         : [],
     };
   }
@@ -596,7 +765,7 @@ export class OcgcoreEngineRuntime {
     }
     for (let sequence = 0; sequence < 7; sequence += 1) {
       const card = this.tryQueryCard(LOCATION_MZONE, sequence);
-      if (card?.code === CARD_CODE) return card;
+      if (card?.code === this.activeCardCode) return card;
     }
     return null;
   }
@@ -662,8 +831,11 @@ export class OcgcoreEngineRuntime {
   private reset(events: EngineEvent[]): void {
     this.destroyDuel();
     this.bindings?.clearCardData();
+    this.scriptBindings?.clearScripts();
+    this.scriptBindings?.clearLog();
     this.module = null;
     this.bindings = null;
+    this.scriptBindings = null;
     this.pendingPrompt = null;
     this.currentSnapshot = {
       phase: "idle",

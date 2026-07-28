@@ -1,6 +1,11 @@
 name: OCGCore WASM
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/ocgcore-wasm.yml"
+      - "package.json"
+      - "packages/ocgcore/**"
   push:
     branches:
       - main
@@ -11,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ocgcore-wasm-main
+  group: ocgcore-wasm-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -58,6 +63,7 @@ jobs:
           exit 0
 
       - name: Publish diagnostics and browser assets
+        if: github.event_name == 'push'
         env:
           BUILD_EXIT: ${{ steps.build.outputs.exit_code }}
           SMOKE_EXIT: ${{ steps.smoke.outputs.exit_code || '1' }}

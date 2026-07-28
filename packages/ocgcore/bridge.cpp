@@ -1,5 +1,7 @@
 #include <cstdint>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "ocgapi.h"
 
@@ -18,10 +20,13 @@ struct DuelSlot {
 
 struct CardRecord {
   OCG_CardData data{};
+  std::vector<uint16_t> setcodes;
 };
 
 std::unordered_map<uint32_t, DuelSlot> duels;
 std::unordered_map<uint32_t, CardRecord> card_records;
+std::unordered_map<std::string, std::string> scripts;
+std::string log_buffer;
 uint32_t next_handle = 1;
 
 uint64_t combine_u64(uint32_t low, uint32_t high) {
@@ -43,6 +48,9 @@ void read_card(void*, uint32_t code, OCG_CardData* data) {
   const auto iterator = card_records.find(code);
   if(iterator != card_records.end()) {
     *data = iterator->second.data;
+    data->setcodes = iterator->second.setcodes.empty()
+      ? nullptr
+      : const_cast<uint16_t*>(iterator->second.setcodes.data());
     return;
   }
 
@@ -52,11 +60,40 @@ void read_card(void*, uint32_t code, OCG_CardData* data) {
 
 void card_reader_done(void*, OCG_CardData*) {}
 
-int read_script(void*, OCG_Duel, const char*) {
-  return 0;
+void append_log(const char* message, int type) {
+  if(message == nullptr || *message == '\0') {
+    return;
+  }
+  if(!log_buffer.empty()) {
+    log_buffer.push_back('\n');
+  }
+  log_buffer.append("[");
+  log_buffer.append(std::to_string(type));
+  log_buffer.append("] ");
+  log_buffer.append(message);
 }
 
-void log_message(void*, const char*, int) {}
+int read_script(void*, OCG_Duel duel, const char* name) {
+  if(duel == nullptr || name == nullptr) {
+    return 0;
+  }
+  const auto iterator = scripts.find(name);
+  if(iterator == scripts.end()) {
+    const std::string message = std::string("Missing Lua script: ") + name;
+    append_log(message.c_str(), OCG_LOG_TYPE_ERROR);
+    return 0;
+  }
+  return OCG_LoadScript(
+    duel,
+    iterator->second.data(),
+    static_cast<uint32_t>(iterator->second.size()),
+    iterator->first.c_str()
+  );
+}
+
+void log_message(void*, const char* message, int type) {
+  append_log(message, type);
+}
 
 DuelSlot* find_duel(uint32_t handle) {
   const auto iterator = duels.find(handle);
@@ -119,8 +156,55 @@ DLN_EXPORT int dln_ocg_set_card_data(
   return 1;
 }
 
+DLN_EXPORT int dln_ocg_set_card_setcodes(
+  uint32_t code,
+  const uint16_t* setcodes,
+  uint32_t count
+) {
+  const auto iterator = card_records.find(code);
+  if(iterator == card_records.end() || (count > 0 && setcodes == nullptr) || count > 64) {
+    return 0;
+  }
+
+  auto& destination = iterator->second.setcodes;
+  destination.clear();
+  if(count > 0) {
+    destination.assign(setcodes, setcodes + count);
+  }
+  destination.push_back(0);
+  iterator->second.data.setcodes = destination.data();
+  return 1;
+}
+
 DLN_EXPORT void dln_ocg_clear_card_data() {
   card_records.clear();
+}
+
+DLN_EXPORT int dln_ocg_set_script(
+  const char* name,
+  const char* buffer,
+  uint32_t length
+) {
+  if(name == nullptr || *name == '\0' || buffer == nullptr || length == 0) {
+    return 0;
+  }
+  scripts.insert_or_assign(name, std::string(buffer, length));
+  return 1;
+}
+
+DLN_EXPORT void dln_ocg_clear_scripts() {
+  scripts.clear();
+}
+
+DLN_EXPORT void dln_ocg_clear_log() {
+  log_buffer.clear();
+}
+
+DLN_EXPORT uintptr_t dln_ocg_get_log(uint32_t* length) {
+  if(length != nullptr) {
+    *length = static_cast<uint32_t>(log_buffer.size());
+  }
+  return log_buffer.empty() ? 0 : reinterpret_cast<uintptr_t>(log_buffer.data());
 }
 
 DLN_EXPORT uint32_t dln_ocg_create(
@@ -167,6 +251,14 @@ DLN_EXPORT uint32_t dln_ocg_create(
   }
   duels.emplace(handle, DuelSlot{duel});
   return handle;
+}
+
+DLN_EXPORT int dln_ocg_load_script(uint32_t handle, const char* name) {
+  DuelSlot* slot = find_duel(handle);
+  if(slot == nullptr || name == nullptr) {
+    return 0;
+  }
+  return read_script(nullptr, slot->duel, name);
 }
 
 DLN_EXPORT int dln_ocg_destroy(uint32_t handle) {
