@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { neon } from "@neondatabase/serverless";
+import { categorizeCombo } from "@dln/notation";
 import { loadFileCombos } from "../dist/server/catalog-files.js";
-import { categorizeCombo } from "../dist/src/combo-tags.js";
 import { fetchOpenComboCodex } from "./open-combo-codex.mjs";
 
 const connectionString = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;

@@ -1,8 +1,11 @@
 import { neon } from "@neondatabase/serverless";
-import type { ComboDetail, ComboSummary } from "../src/catalog-model.js";
-import type { ComboTag } from "../src/combo-tags.js";
-import { COMBO_TAG_GROUPS } from "../src/combo-tags.js";
-import type { DeckManifest } from "../src/model.js";
+import {
+  COMBO_TAG_GROUPS,
+  type ComboDetail,
+  type ComboSummary,
+  type ComboTag,
+  type DeckManifest,
+} from "@dln/notation";
 import { loadFileCombos } from "./catalog-files.js";
 
 const connectionString = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;

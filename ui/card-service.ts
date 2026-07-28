@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { DeckManifest } from "../src/model.js";
+import type { DeckManifest } from "@dln/notation";
 
 export interface CardScan {
   id: number;

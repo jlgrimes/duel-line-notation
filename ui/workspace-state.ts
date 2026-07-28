@@ -1,4 +1,4 @@
-import type { ComboDetail, ComboSummary } from "../src/catalog-model.js";
+import type { ComboDetail, ComboSummary } from "@dln/notation";
 
 export type DetailView = "visual" | "notation" | "trace" | "guide";
 

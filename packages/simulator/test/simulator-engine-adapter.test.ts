@@ -3,12 +3,12 @@ import test from "node:test";
 import type {
   EngineWorkerRequest,
   EngineWorkerResponse,
-} from "../src/simulator/engine-protocol.js";
-import { SmokeEngineRuntime } from "../src/simulator/smoke-engine-runtime.js";
+} from "../src/engine-protocol.js";
+import { SmokeEngineRuntime } from "../src/smoke-engine-runtime.js";
 import {
   WorkerDuelEngine,
   type EngineWorkerPort,
-} from "../src/simulator/worker-duel-engine.js";
+} from "../src/worker-duel-engine.js";
 
 class LoopbackWorker implements EngineWorkerPort {
   onmessage: ((event: { data: EngineWorkerResponse }) => void) | null = null;

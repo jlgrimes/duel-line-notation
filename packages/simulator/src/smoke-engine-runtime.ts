@@ -6,11 +6,11 @@ import {
   type EngineWorkerRequest,
   type EngineWorkerResponse,
 } from "./engine-protocol.js";
-import type { PlaybackFrame } from "../visualizer.js";
+import type { PlaybackFrame } from "@dln/notation";
 import {
   SIMULATOR_WASM_SMOKE_BYTES,
   type SimulatorWasmSmokeExports,
-} from "../simulator-wasm-smoke.js";
+} from "./simulator-wasm-smoke.js";
 
 const PURE_MITSURUGI_OPENING: PlaybackFrame = {
   key: "engine-opening-state",

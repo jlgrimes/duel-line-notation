@@ -4,7 +4,7 @@ import type {
   VisualCard,
   VisualFieldSlot,
   VisualZone,
-} from "../src/visualizer.js";
+} from "@dln/notation";
 import type { CardScan } from "./card-service";
 
 interface DuelBoardProps {

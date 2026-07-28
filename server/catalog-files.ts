@@ -1,8 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ComboDetail } from "../src/catalog-model.js";
-import { categorizeCombo } from "../src/combo-tags.js";
-import type { DeckManifest } from "../src/model.js";
+import { categorizeCombo, type ComboDetail, type DeckManifest } from "@dln/notation";
 
 interface MetaDeck {
   slug: string;
