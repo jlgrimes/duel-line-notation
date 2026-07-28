@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import type { DeckManifest, LineDocument } from "../src/model.js";
-import { buildPlayback, type PlaybackSequence } from "../src/visualizer.js";
+import {
+  buildPlayback,
+  type DeckManifest,
+  type LineDocument,
+  type PlaybackSequence,
+} from "@dln/notation";
 import { useCardScans } from "./card-service";
 import { DuelBoard } from "./DuelBoard";
 

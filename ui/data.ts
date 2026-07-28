@@ -1,7 +1,7 @@
 import meta from "../decks/meta.json";
 import sourceRegistry from "../decks/sources.json";
 
-export type { ComboDetail, ComboSummary } from "../src/catalog-model.js";
+export type { ComboDetail, ComboSummary } from "@dln/notation";
 
 export interface ComboSource {
   id: string;

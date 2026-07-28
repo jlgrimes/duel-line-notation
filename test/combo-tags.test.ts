@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadFileCombos } from "../server/catalog-files.js";
-import { categorizeCombo, COMBO_TAG_GROUPS, groupForTag, type ComboTag } from "../src/combo-tags.js";
+import { categorizeCombo, COMBO_TAG_GROUPS, groupForTag, type ComboTag } from "@dln/notation";
 
 test("every catalog route has timing, goal, and commitment tags", async () => {
   const combos = await loadFileCombos();

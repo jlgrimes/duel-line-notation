@@ -1,0 +1,25 @@
+{
+  "name": "@dln/notation",
+  "version": "0.1.0",
+  "description": "Parser, validator, catalog models, and trace playback for Duel Line Notation.",
+  "type": "module",
+  "bin": {
+    "dln": "./dist/src/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "files": [
+    "dist/src"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   INITIAL_ENGINE_SNAPSHOT,
+  WorkerDuelEngine,
   type EngineActionPrompt,
+  type DuelEngine,
   type EngineEvent,
   type EngineLogLevel,
   type EngineSnapshot,
-} from "../../src/simulator/engine-protocol.js";
-import {
-  WorkerDuelEngine,
-  type DuelEngine,
   type EngineWorkerPort,
-} from "../../src/simulator/worker-duel-engine.js";
+} from "@dln/simulator";
 import { SimulatorBoardPreview } from "./SimulatorBoardPreview";
 import "./simulator.css";
 

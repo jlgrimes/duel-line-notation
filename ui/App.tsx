@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { parseLine, ParseError } from "../src/parser.js";
-import { validateLine } from "../src/semantic.js";
-import { buildGuidePlayback } from "../src/guide-visualizer.js";
-import type { Diagnostic, LineDocument } from "../src/model.js";
-import type { ComboDetailResponse, ComboListResponse } from "../src/catalog-model.js";
+import {
+  buildGuidePlayback,
+  parseLine,
+  ParseError,
+  validateLine,
+  type ComboDetailResponse,
+  type ComboListResponse,
+  type Diagnostic,
+  type LineDocument,
+} from "@dln/notation";
 import { comboSources, metaSnapshot, type ComboDetail, type ComboSummary } from "./data";
 import { ComboCatalog, comboPath } from "./ComboCatalog";
 import { DuelVisualizer } from "./DuelVisualizer";

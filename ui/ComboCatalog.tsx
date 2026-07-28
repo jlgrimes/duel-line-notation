@@ -1,6 +1,11 @@
 import { useMemo, useState } from "react";
-import { COMBO_TAG_GROUPS, groupForTag, type ComboTag, type ComboTagGroup } from "../src/combo-tags.js";
-import type { DeckManifest } from "../src/model.js";
+import {
+  COMBO_TAG_GROUPS,
+  groupForTag,
+  type ComboTag,
+  type ComboTagGroup,
+  type DeckManifest,
+} from "@dln/notation";
 import { useCardScans } from "./card-service";
 import type { ComboSource, ComboSummary } from "./data";
 

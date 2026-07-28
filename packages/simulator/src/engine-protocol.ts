@@ -1,4 +1,4 @@
-import type { PlaybackFrame } from "../visualizer.js";
+import type { PlaybackFrame } from "@dln/notation";
 
 export type EnginePhase = "idle" | "starting" | "ready" | "error";
 

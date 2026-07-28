@@ -8,7 +8,7 @@ import {
   type EngineWorkerRequest,
   type EngineWorkerResponse,
 } from "./engine-protocol.js";
-import type { PlaybackFrame, VisualFieldSlot } from "../visualizer.js";
+import type { PlaybackFrame, VisualFieldSlot } from "@dln/notation";
 
 interface OcgcoreModule {
   HEAPU8: Uint8Array;

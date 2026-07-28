@@ -1,8 +1,8 @@
-import type {
-  EngineWorkerRequest,
-  EngineWorkerResponse,
-} from "../../src/simulator/engine-protocol.js";
-import { OcgcoreEngineRuntime } from "../../src/simulator/ocgcore-engine-runtime.js";
+import {
+  OcgcoreEngineRuntime,
+  type EngineWorkerRequest,
+  type EngineWorkerResponse,
+} from "@dln/simulator";
 
 type WorkerScope = {
   onmessage: ((event: MessageEvent<EngineWorkerRequest>) => void) | null;

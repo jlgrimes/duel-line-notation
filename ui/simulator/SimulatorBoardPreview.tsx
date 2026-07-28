@@ -1,5 +1,4 @@
-import type { DeckManifest } from "../../src/model.js";
-import type { PlaybackFrame } from "../../src/visualizer.js";
+import type { DeckManifest, PlaybackFrame } from "@dln/notation";
 import { DuelBoard } from "../DuelBoard";
 import { useCardScans } from "../card-service";
 import "./SimulatorBoardPreview.css";

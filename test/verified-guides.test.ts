@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadFileCombos } from "../server/catalog-files.js";
-import { buildGuidePlayback } from "../src/guide-visualizer.js";
+import { buildGuidePlayback } from "@dln/notation";
 
 test("verified guide snapshots are attributed, unique, and visualizable", async () => {
   const guides = (await loadFileCombos()).filter((combo) => combo.contentType === "guide" && !combo.id.includes("/occ-"));

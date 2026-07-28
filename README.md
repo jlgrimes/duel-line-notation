@@ -36,6 +36,18 @@ Players already write things like `NS Aluber, add BraFu`. DLN adds the informati
 
 This is deliberately an early, opinionated foundation. The notation should evolve from real deck lines rather than attempt to encode every possible card interaction up front.
 
+## Monorepo structure
+
+The repository is split into independent npm workspaces:
+
+- `@dln/notation` — authored combo notation, parsing, validation, catalog models, and trace playback
+- `@dln/simulator` — the immutable worker bridge and real Project Ignis card-interaction runtime
+- `@dln/algebra` — pure resource equations and algebraic combo-derivation research
+- `@dln/ocgcore` — the pinned native-to-WASM engine build
+
+The root React/Vercel application composes those packages. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for the dependency boundaries.
+
 ## Install and run
 
 Requires Node.js 20 or newer.
@@ -51,8 +63,8 @@ Check a particular deck or line:
 
 ```sh
 npm run build
-node dist/src/cli.js check decks/mitsurugi
-node dist/src/cli.js check decks/mitsurugi/lines/prayers-habakiri.dln
+node packages/notation/dist/src/cli.js check decks/mitsurugi
+node packages/notation/dist/src/cli.js check decks/mitsurugi/lines/prayers-habakiri.dln
 ```
 
 ## Add a deck
