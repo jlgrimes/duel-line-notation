@@ -17,6 +17,10 @@ test("versioned Mitsurugi bundle is complete and hash-verified", async () => {
   assert.equal(bundle.bootstrapCardCode, 40543231);
   assert.deepEqual(bundle.baseScripts, ["constant.lua", "utility.lua"]);
   assert.ok(bundle.cards.every((card) => card.setcodes.includes(0x1bd)));
+  assert.match(
+    bundle.cards.find((card) => card.code === 40543231)?.effectStrings[0] ?? "",
+    /Add 1 "Mitsurugi" monster/,
+  );
   assert.ok(bundle.scripts.some((script) => script.name === "c45171524.lua"));
   assert.ok(bundle.scripts.some((script) => script.name === "proc_ritual.lua"));
 
@@ -40,6 +44,8 @@ test("bundle parser rejects missing bootstrap scripts", () => {
       cards: [{
         code: 1,
         name: "Card",
+        description: "Card text",
+        effectStrings: Array.from({ length: 16 }, () => ""),
         alias: 0,
         setcodes: [0x1bd],
         type: 1,

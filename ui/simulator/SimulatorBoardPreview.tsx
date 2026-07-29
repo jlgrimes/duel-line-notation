@@ -3,23 +3,25 @@ import { DuelBoard } from "../DuelBoard";
 import { useCardScans } from "../card-service";
 import "./SimulatorBoardPreview.css";
 
-const OCGCORE_BOOTSTRAP_MANIFEST: DeckManifest = {
+const OCGCORE_MITSURUGI_MANIFEST: DeckManifest = {
   schemaVersion: 1,
-  slug: "ocgcore-bootstrap-simulator",
-  name: "ocgcore bootstrap simulator",
+  slug: "ocgcore-mitsurugi-simulator",
+  name: "ocgcore Mitsurugi simulator",
   cards: {
-    ELF: { name: "Mystical Elf", kind: "monster", level: 4 },
+    ARAMASA: { name: "Mitsurugi no Mikoto, Aramasa", kind: "monster", level: 4 },
+    SAJI: { name: "Mitsurugi no Mikoto, Saji", kind: "monster", level: 4 },
+    PRAYERS: { name: "Mitsurugi Prayers", kind: "spell" },
   },
 };
 
 export function SimulatorBoardPreview({ frame }: { frame: PlaybackFrame | null }) {
-  const { scans, loading } = useCardScans(OCGCORE_BOOTSTRAP_MANIFEST);
+  const { scans, loading } = useCardScans(OCGCORE_MITSURUGI_MANIFEST);
 
   return (
     <section className="simulator-board-preview" aria-labelledby="simulator-board-title">
       <header>
         <div>
-          <p className="eyebrow">Milestone 06 · queried core state</p>
+          <p className="eyebrow">Mitsurugi vertical slice · queried core state</p>
           <h2 id="simulator-board-title">Decoded engine board</h2>
         </div>
         <p>
@@ -33,13 +35,13 @@ export function SimulatorBoardPreview({ frame }: { frame: PlaybackFrame | null }
             <DuelBoard frame={frame} scans={scans} ariaLabel="Decoded ocgcore duel board" />
           </div>
           <p className={`scan-credit ${loading ? "loading" : ""}`}>
-            <i /> {loading ? "Resolving card scan…" : `${Object.keys(scans).length} real card scan loaded`} · Data and
+            <i /> {loading ? "Resolving card scans…" : `${Object.keys(scans).length} real card scan${Object.keys(scans).length === 1 ? "" : "s"} loaded`} · Data and
             images via <a href="https://ygoprodeck.com/api-guide/" target="_blank" rel="noreferrer">YGOPRODeck</a>
           </p>
         </>
       ) : (
         <div className="simulator-note">
-          Loading the real duel, drawing the bootstrap card, and querying the first engine-owned frame.
+          Loading the real Mitsurugi duel, drawing both opening hands, and querying the first engine-owned frame.
         </div>
       )}
     </section>

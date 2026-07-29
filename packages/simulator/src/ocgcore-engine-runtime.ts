@@ -1,9 +1,11 @@
 import {
   INITIAL_ENGINE_SNAPSHOT,
-  type EngineActionPrompt,
+  type AuthoritativeCard,
+  type AuthoritativeChainLink,
+  type AuthoritativeDuelState,
+  type AuthoritativePlayerState,
   type EngineCommand,
   type EngineEvent,
-  type EnginePromptOption,
   type EngineSnapshot,
   type EngineWorkerRequest,
   type EngineWorkerResponse,
@@ -13,6 +15,14 @@ import {
   type MitsurugiCardBundle,
   type OcgcoreCardRecord,
 } from "./mitsurugi-card-bundle.js";
+import {
+  decodeOcgcorePrompt,
+  OCGCORE_MESSAGE_NAMES,
+  parseOcgcorePackets,
+  phaseName,
+  type DecodedOcgcorePrompt,
+  type OcgcorePacket,
+} from "./ocgcore-protocol.js";
 import type { PlaybackFrame, VisualFieldSlot } from "@dln/notation";
 
 interface OcgcoreModule {
@@ -92,6 +102,7 @@ interface OcgcoreBindings {
     overlaySequence: number,
     lengthPointer: number,
   ): number;
+  queryField(handle: number, lengthPointer: number): number;
 }
 
 interface OcgcoreScriptBindings {
@@ -103,24 +114,17 @@ interface OcgcoreScriptBindings {
   getLog(lengthPointer: number): number;
 }
 
-interface OcgcorePacket {
-  type: number;
-  payload: Uint8Array;
-  packetBytes: number;
-}
-
-interface SupportedChoice {
-  optionId: string;
-  response: Uint8Array;
-}
-
-interface SupportedPrompt {
-  prompt: EngineActionPrompt;
-  choices: SupportedChoice[];
-}
+type SupportedPrompt = DecodedOcgcorePrompt;
 
 interface QueriedCard {
   code: number;
+  type: number;
+  level: number;
+  rank: number;
+  attack: number;
+  defense: number;
+  owner: number;
+  isPublic: boolean;
   position: number;
   sequence: number;
 }
@@ -136,6 +140,8 @@ const CARD_CODE = 15025844;
 const CARD_NAME = "Mystical Elf";
 const CARD_ALIAS = "ELF";
 const MITSURUGI_ALIAS = "ARAMASA";
+const MITSURUGI_PRAYERS = 45171524;
+const MITSURUGI_SAJI = 18176525;
 
 const LOCATION_DECK = 0x01;
 const LOCATION_HAND = 0x02;
@@ -144,43 +150,17 @@ const POS_FACEUP = 0x05;
 const POS_FACEDOWN_DEFENSE = 0x08;
 const QUERY_CODE = 0x01;
 const QUERY_POSITION = 0x02;
+const QUERY_TYPE = 0x08;
+const QUERY_LEVEL = 0x10;
+const QUERY_RANK = 0x20;
+const QUERY_ATTACK = 0x100;
+const QUERY_DEFENSE = 0x200;
+const QUERY_OWNER = 0x40000;
+const QUERY_IS_PUBLIC = 0x100000;
+const QUERY_CARD_STATE = QUERY_CODE | QUERY_POSITION | QUERY_TYPE | QUERY_LEVEL
+  | QUERY_RANK | QUERY_ATTACK | QUERY_DEFENSE | QUERY_OWNER | QUERY_IS_PUBLIC;
 
-const MSG_SELECT_IDLECMD = 11;
-const MSG_SELECT_PLACE = 18;
-const MSG_SELECT_POSITION = 19;
 const MSG_NEW_TURN = 40;
-
-const MESSAGE_NAMES: Readonly<Record<number, string>> = {
-  1: "MSG_RETRY",
-  2: "MSG_HINT",
-  3: "MSG_WAITING",
-  4: "MSG_START",
-  5: "MSG_WIN",
-  6: "MSG_UPDATE_DATA",
-  7: "MSG_UPDATE_CARD",
-  8: "MSG_REQUEST_DECK",
-  10: "MSG_SELECT_BATTLECMD",
-  11: "MSG_SELECT_IDLECMD",
-  12: "MSG_SELECT_EFFECTYN",
-  13: "MSG_SELECT_YESNO",
-  14: "MSG_SELECT_OPTION",
-  15: "MSG_SELECT_CARD",
-  18: "MSG_SELECT_PLACE",
-  19: "MSG_SELECT_POSITION",
-  40: "MSG_NEW_TURN",
-  41: "MSG_NEW_PHASE",
-  50: "MSG_MOVE",
-  60: "MSG_SUMMONING",
-  61: "MSG_SUMMONED",
-  90: "MSG_DRAW",
-};
-
-const POSITION_OPTIONS = [
-  { value: 0x01, label: "Face-up Attack", detail: "Summon the monster in Attack Position." },
-  { value: 0x02, label: "Face-down Attack", detail: "Use face-down Attack Position when the rules allow it." },
-  { value: 0x04, label: "Face-up Defense", detail: "Summon the monster in Defense Position." },
-  { value: 0x08, label: "Face-down Defense", detail: "Set the monster in Defense Position." },
-] as const;
 
 function copySnapshot(snapshot: EngineSnapshot): EngineSnapshot {
   return structuredClone(snapshot);
@@ -190,42 +170,22 @@ function numberArguments(count: number): Array<"number"> {
   return Array.from({ length: count }, () => "number" as const);
 }
 
-function uint32Response(value: number): Uint8Array {
-  const response = new Uint8Array(4);
-  new DataView(response.buffer).setUint32(0, value >>> 0, true);
-  return response;
-}
-
-function parsePackets(bytes: Uint8Array): OcgcorePacket[] {
-  const packets: OcgcorePacket[] = [];
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    if (offset + 4 > bytes.byteLength) {
-      throw new Error(`Truncated ocgcore packet header at byte ${offset}.`);
-    }
-    const packetBytes = new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
-    if (packetBytes < 1 || offset + 4 + packetBytes > bytes.byteLength) {
-      throw new Error(`Malformed ocgcore packet length ${packetBytes} at byte ${offset}.`);
-    }
-    const payload = bytes.slice(offset + 4, offset + 4 + packetBytes);
-    packets.push({ type: payload[0]!, payload, packetBytes });
-    offset += 4 + packetBytes;
-  }
-  return packets;
-}
-
 export function summarizeFirstOcgcorePacket(bytes: Uint8Array): OcgcorePacketSummary {
-  const first = parsePackets(bytes)[0];
+  const first = parseOcgcorePackets(bytes)[0];
   if (!first) throw new Error("ocgcore produced an empty message buffer.");
   return {
     totalBytes: bytes.byteLength,
     packetBytes: first.packetBytes,
     messageType: first.type,
-    messageName: MESSAGE_NAMES[first.type] ?? `MSG_${first.type}`,
+    messageName: OCGCORE_MESSAGE_NAMES[first.type] ?? `MSG_${first.type}`,
   };
 }
 
 function queryUint32(bytes: Uint8Array, wantedFlag: number): number {
+  return queryScalar(bytes, wantedFlag, 4);
+}
+
+function queryScalar(bytes: Uint8Array, wantedFlag: number, size: 1 | 4, signed = false): number {
   let offset = 0;
   while (offset + 6 <= bytes.byteLength) {
     const view = new DataView(bytes.buffer, bytes.byteOffset + offset, bytes.byteLength - offset);
@@ -236,8 +196,9 @@ function queryUint32(bytes: Uint8Array, wantedFlag: number): number {
     }
     const flag = view.getUint32(2, true);
     if (flag === wantedFlag) {
-      if (segmentLength < 8) throw new Error(`Query flag ${wantedFlag} has no uint32 payload.`);
-      return view.getUint32(6, true);
+      if (segmentLength < 4 + size) throw new Error(`Query flag ${wantedFlag} has no ${size}-byte payload.`);
+      if (size === 1) return view.getUint8(6);
+      return signed ? view.getInt32(6, true) : view.getUint32(6, true);
     }
     if (flag === 0x80000000) break;
     offset = segmentEnd;
@@ -260,6 +221,7 @@ function bindModule(module: OcgcoreModule): OcgcoreBindings {
     setResponse: module.cwrap("dln_ocg_set_response", "number", ["number", "number", "number"]) as OcgcoreBindings["setResponse"],
     queryCount: module.cwrap("dln_ocg_query_count", "number", ["number", "number", "number"]) as OcgcoreBindings["queryCount"],
     queryCard: module.cwrap("dln_ocg_query_card", "number", numberArguments(7)) as OcgcoreBindings["queryCard"],
+    queryField: module.cwrap("dln_ocg_query_field", "number", ["number", "number"]) as OcgcoreBindings["queryField"],
   };
 }
 
@@ -294,7 +256,10 @@ export class OcgcoreEngineRuntime {
   private activeCardCode = CARD_CODE;
   private activeCardName = CARD_NAME;
   private activeCardAlias = CARD_ALIAS;
-  private activeCardLevel = 4;
+  private readonly cardRecords = new Map<number, OcgcoreCardRecord>();
+  private currentDuelPhase = 0;
+  private currentTurnPlayer = 0;
+  private currentTurnCount = 0;
 
   snapshot(): EngineSnapshot {
     return copySnapshot(this.currentSnapshot);
@@ -342,13 +307,17 @@ export class OcgcoreEngineRuntime {
     this.activeCardCode = CARD_CODE;
     this.activeCardName = CARD_NAME;
     this.activeCardAlias = CARD_ALIAS;
-    this.activeCardLevel = 4;
+    this.cardRecords.clear();
+    this.currentDuelPhase = 0;
+    this.currentTurnPlayer = 0;
+    this.currentTurnCount = 0;
     this.currentSnapshot = {
       phase: "starting",
       statusMessage: "Loading real ocgcore…",
       engineVersion: null,
       stepValue: 0,
       board: null,
+      duel: null,
       prompt: null,
     };
     events.push(
@@ -395,7 +364,7 @@ export class OcgcoreEngineRuntime {
       this.activeCardCode = bootstrapCard.code;
       this.activeCardName = bootstrapCard.name;
       this.activeCardAlias = MITSURUGI_ALIAS;
-      this.activeCardLevel = bootstrapCard.level;
+      for (const card of loadedBundle.cards) this.cardRecords.set(card.code, card);
       events.push({
         type: "log",
         level: "success",
@@ -415,7 +384,8 @@ export class OcgcoreEngineRuntime {
       });
     }
 
-    this.duelHandle = bindings.create(0x12345678, 0x9abcdef0, 0, 0, 8000, 1, 1);
+    const startingDrawCount = mitsurugiBundle ? 2 : 1;
+    this.duelHandle = bindings.create(0x12345678, 0x9abcdef0, 0, 0, 8000, startingDrawCount, 1);
     if (this.duelHandle <= 0) throw new Error("ocgcore could not allocate a duel.");
     events.push({ type: "log", level: "success", message: "Duel allocated", detail: `Engine handle ${this.duelHandle}.` });
 
@@ -427,9 +397,18 @@ export class OcgcoreEngineRuntime {
       }
     }
 
-    if (bindings.newCard(this.duelHandle, 0, 0, this.activeCardCode, 0, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE) !== 1
-      || bindings.newCard(this.duelHandle, 1, 0, this.activeCardCode, 1, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE) !== 1) {
-      throw new Error("ocgcore could not load the deterministic bootstrap decks.");
+    const player0Deck = mitsurugiBundle
+      ? [MITSURUGI_SAJI, MITSURUGI_PRAYERS, this.activeCardCode]
+      : [this.activeCardCode];
+    const player1Deck = mitsurugiBundle
+      ? [MITSURUGI_SAJI, MITSURUGI_PRAYERS, this.activeCardCode]
+      : [this.activeCardCode];
+    for (const [controller, deck] of [player0Deck, player1Deck].entries()) {
+      for (const code of deck) {
+        if (bindings.newCard(this.duelHandle, controller, 0, code, controller, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE) !== 1) {
+          throw new Error(`ocgcore could not load Player ${controller + 1}'s deterministic deck.`);
+        }
+      }
     }
     if (bindings.start(this.duelHandle) !== 1) throw new Error("ocgcore rejected the duel start request.");
 
@@ -442,7 +421,8 @@ export class OcgcoreEngineRuntime {
       throw new Error("ocgcore reached a prompt, but no supported choice was decoded.");
     }
 
-    const board = this.buildBoard(false);
+    const duel = this.buildDuelState();
+    const board = this.buildBoard(false, duel);
     const engineVersion = major + minor / 100;
     this.currentSnapshot = {
       phase: "ready",
@@ -450,6 +430,7 @@ export class OcgcoreEngineRuntime {
       engineVersion,
       stepValue: processed.status,
       board,
+      duel,
       prompt: this.pendingPrompt.prompt,
     };
     events.push(
@@ -563,7 +544,8 @@ export class OcgcoreEngineRuntime {
     const nextPrompt = this.findSupportedPrompt(processed.packets);
     this.pendingPrompt = nextPrompt;
     const hasFieldCard = this.hasFieldCard();
-    const board = this.buildBoard(!hadFieldCard && hasFieldCard);
+    const duel = this.buildDuelState();
+    const board = this.buildBoard(!hadFieldCard && hasFieldCard, duel);
     const statusMessage = nextPrompt?.prompt.title
       ?? (hasFieldCard ? `${this.activeCardName} was Normal Summoned by ocgcore` : "Engine choice resolved");
 
@@ -573,9 +555,10 @@ export class OcgcoreEngineRuntime {
       statusMessage,
       stepValue: processed.status,
       board,
+      duel,
       prompt: nextPrompt?.prompt ?? null,
     };
-    const packetNames = processed.packets.map((packet) => MESSAGE_NAMES[packet.type] ?? `MSG_${packet.type}`);
+    const packetNames = processed.packets.map((packet) => OCGCORE_MESSAGE_NAMES[packet.type] ?? `MSG_${packet.type}`);
     events.push(
       { type: "step-result", previous, next: processed.status },
       { type: "log", level: "success", message: selectedOption.label, detail: `Resolved “${promptTitle}” through the real ocgcore response buffer.` },
@@ -594,7 +577,9 @@ export class OcgcoreEngineRuntime {
     for (let iteration = 0; iteration < 64; iteration += 1) {
       status = this.bindings.process(this.duelHandle);
       if (![0, 1, 2].includes(status)) throw new Error(`ocgcore returned unknown process status ${status}.`);
-      packets.push(...parsePackets(this.readBuffer(this.bindings.getMessage, [this.duelHandle])));
+      const nextPackets = parseOcgcorePackets(this.readBuffer(this.bindings.getMessage, [this.duelHandle]));
+      this.observePackets(nextPackets);
+      packets.push(...nextPackets);
       if (status !== 2) return { status, packets };
     }
     throw new Error("ocgcore did not reach a stable prompt within 64 process calls.");
@@ -604,170 +589,301 @@ export class OcgcoreEngineRuntime {
     for (let index = packets.length - 1; index >= 0; index -= 1) {
       const packet = packets[index];
       if (!packet) continue;
-      const prompt = packet.type === MSG_SELECT_IDLECMD
-        ? this.decodeIdleCommand(packet)
-        : packet.type === MSG_SELECT_PLACE
-          ? this.decodePlaceChoice(packet)
-          : packet.type === MSG_SELECT_POSITION
-            ? this.decodePositionChoice(packet)
-            : null;
+      const prompt = decodeOcgcorePrompt(packet, {
+        cardName: (code) => this.resolveCardName(code),
+        effectText: (description) => this.resolveEffectText(description),
+      });
       if (prompt) return prompt;
     }
     return null;
   }
 
-  private decodeIdleCommand(packet: OcgcorePacket): SupportedPrompt | null {
-    const payload = packet.payload;
-    if (payload.byteLength < 16 || payload[1] !== 0) return null;
-    const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-    const summonCount = view.getUint32(2, true);
-    if (summonCount < 1) return null;
-    const code = view.getUint32(6, true);
-    const controller = payload[10]!;
-    const location = payload[11]!;
-    const sequence = view.getUint32(12, true);
-    if (code !== this.activeCardCode || controller !== 0 || location !== LOCATION_HAND) return null;
-
-    const optionId = `normal-summon-${code}-${sequence}`;
-    return {
-      prompt: {
-        id: "idle-command-player-0",
-        title: "Choose an action",
-        detail: `${this.activeCardName} is in your hand. Pick one of the legal actions reported by ocgcore.`,
-        kind: "action",
-        cardCode: code,
-        options: [{ id: optionId, label: `Normal Summon ${this.activeCardName}`, detail: "Begin a real Normal Summon through the engine." }],
-      },
-      choices: [{ optionId, response: uint32Response(0) }],
-    };
-  }
-
-  private decodePlaceChoice(packet: OcgcorePacket): SupportedPrompt | null {
-    const payload = packet.payload;
-    if (payload.byteLength < 7) return null;
-    const player = payload[1]!;
-    const count = payload[2]!;
-    if (player !== 0 || count !== 1) return null;
-    const unavailable = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(3, true);
-    const options: EnginePromptOption[] = [];
-    const choices: SupportedChoice[] = [];
-    for (let sequence = 0; sequence < 5; sequence += 1) {
-      if ((unavailable & (1 << sequence)) !== 0) continue;
-      const optionId = `monster-zone-${sequence}`;
-      options.push({
-        id: optionId,
-        label: `M${sequence + 1}`,
-        detail: `Place ${this.activeCardName} in Main Monster Zone ${sequence + 1}.`,
-      });
-      choices.push({
-        optionId,
-        response: Uint8Array.from([player, LOCATION_MZONE, sequence]),
-      });
+  private observePackets(packets: OcgcorePacket[]): void {
+    for (const packet of packets) {
+      if (packet.type === MSG_NEW_TURN && packet.payload.byteLength >= 2) {
+        this.currentTurnPlayer = packet.payload[1]!;
+        this.currentTurnCount += 1;
+      } else if (packet.type === 41 && packet.payload.byteLength >= 3) {
+        this.currentDuelPhase = new DataView(
+          packet.payload.buffer,
+          packet.payload.byteOffset + 1,
+          2,
+        ).getUint16(0, true);
+      }
     }
-    if (options.length === 0) return null;
-    return {
-      prompt: {
-        id: "select-place-player-0",
-        title: "Choose a monster zone",
-        detail: "ocgcore is waiting for the exact zone. The selected zone will be sent back as a three-byte place response.",
-        kind: "zone",
-        cardCode: this.activeCardCode,
-        options,
-      },
-      choices,
-    };
   }
 
-  private decodePositionChoice(packet: OcgcorePacket): SupportedPrompt | null {
-    const payload = packet.payload;
-    if (payload.byteLength < 7 || payload[1] !== 0) return null;
-    const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-    const code = view.getUint32(2, true);
-    const allowedPositions = payload[6]!;
-    const options: EnginePromptOption[] = [];
-    const choices: SupportedChoice[] = [];
-    for (const position of POSITION_OPTIONS) {
-      if ((allowedPositions & position.value) === 0) continue;
-      const optionId = `position-${position.value}`;
-      options.push({ id: optionId, label: position.label, detail: position.detail });
-      choices.push({ optionId, response: uint32Response(position.value) });
-    }
-    if (options.length === 0) return null;
-    return {
-      prompt: {
-        id: `select-position-${code}`,
-        title: "Choose a battle position",
-        detail: "Only positions included in ocgcore’s legal-position mask are shown.",
-        kind: "position",
-        cardCode: code,
-        options,
-      },
-      choices,
-    };
+  private resolveCardName(code: number): string {
+    return this.cardRecords.get(code)?.name
+      ?? (code === CARD_CODE ? CARD_NAME : `Card ${code}`);
   }
 
-  private buildBoard(movedToField: boolean): PlaybackFrame {
+  private resolveEffectText(description: bigint): string {
+    const code = Number(description >> 20n);
+    const stringIndex = Number(description & 0xfffffn);
+    const text = this.cardRecords.get(code)?.effectStrings[stringIndex];
+    if (text) return text;
+    if (description === 0n) return "Resolve this effect.";
+    return `Effect description ${description.toString()}`;
+  }
+
+  private currentPhaseLabel(): string {
+    return phaseName(this.currentDuelPhase);
+  }
+
+  private buildDuelState(): AuthoritativeDuelState {
     if (!this.bindings || this.duelHandle <= 0) {
-      throw new Error("Cannot build a board before duel allocation.");
+      throw new Error("Cannot query duel state before duel allocation.");
     }
-    const handCard = this.bindings.queryCount(this.duelHandle, 0, LOCATION_HAND) > 0
-      ? this.tryQueryCard(LOCATION_HAND, 0)
-      : null;
-    const fieldCard = this.findFieldCard();
-    const fieldSlot = fieldCard ? this.fieldSlotForSequence(fieldCard.sequence) : null;
+    const field = this.parseFieldQuery(this.readBuffer(this.bindings.queryField, [this.duelHandle]));
+    return {
+      turnCount: this.currentTurnCount,
+      turnPlayer: this.currentTurnPlayer,
+      phase: this.currentDuelPhase,
+      phaseName: this.currentPhaseLabel(),
+      players: [
+        this.buildPlayerState(0, field.lifePoints[0]),
+        this.buildPlayerState(1, field.lifePoints[1]),
+      ],
+      chain: field.chain,
+    };
+  }
 
+  private buildPlayerState(controller: 0 | 1, lifePoints: number): AuthoritativePlayerState {
+    if (!this.bindings || this.duelHandle <= 0) {
+      throw new Error("Cannot query player state before duel allocation.");
+    }
+    return {
+      lifePoints,
+      deckCount: this.bindings.queryCount(this.duelHandle, controller, LOCATION_DECK),
+      hand: this.queryList(controller, LOCATION_HAND),
+      monsterZones: this.queryFixedZone(controller, LOCATION_MZONE, 7),
+      spellTrapZones: this.queryFixedZone(controller, 0x08, 8),
+      graveyard: this.queryList(controller, 0x10),
+      banished: this.queryList(controller, 0x20),
+      extraDeck: this.queryList(controller, 0x40),
+    };
+  }
+
+  private queryList(controller: 0 | 1, location: number): AuthoritativeCard[] {
+    if (!this.bindings || this.duelHandle <= 0) return [];
+    const count = this.bindings.queryCount(this.duelHandle, controller, location);
+    const cards: AuthoritativeCard[] = [];
+    for (let sequence = 0; sequence < count; sequence += 1) {
+      const card = this.tryQueryCard(location, sequence, controller);
+      if (card) cards.push(this.toAuthoritativeCard(card, controller, location));
+    }
+    return cards;
+  }
+
+  private queryFixedZone(
+    controller: 0 | 1,
+    location: number,
+    size: number,
+  ): Array<AuthoritativeCard | null> {
+    return Array.from({ length: size }, (_, sequence) => {
+      const card = this.tryQueryCard(location, sequence, controller);
+      return card ? this.toAuthoritativeCard(card, controller, location) : null;
+    });
+  }
+
+  private toAuthoritativeCard(
+    card: QueriedCard,
+    controller: number,
+    location: number,
+  ): AuthoritativeCard {
+    return {
+      code: card.code,
+      name: this.resolveCardName(card.code),
+      controller,
+      owner: card.owner,
+      location,
+      sequence: card.sequence,
+      position: card.position,
+      faceUp: (card.position & POS_FACEUP) !== 0,
+      isPublic: card.isPublic,
+      type: card.type,
+      level: card.level,
+      rank: card.rank,
+      attack: card.attack,
+      defense: card.defense,
+    };
+  }
+
+  private parseFieldQuery(bytes: Uint8Array): {
+    lifePoints: [number, number];
+    chain: AuthoritativeChainLink[];
+  } {
+    let offset = 0;
+    const requireBytes = (length: number): void => {
+      if (offset + length > bytes.byteLength) throw new Error("Truncated ocgcore field query.");
+    };
+    const u8 = (): number => {
+      requireBytes(1);
+      return bytes[offset++]!;
+    };
+    const u32 = (): number => {
+      requireBytes(4);
+      const value = new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
+      offset += 4;
+      return value;
+    };
+    const u64 = (): bigint => {
+      requireBytes(8);
+      const value = new DataView(bytes.buffer, bytes.byteOffset + offset, 8).getBigUint64(0, true);
+      offset += 8;
+      return value;
+    };
+
+    u32();
+    const lifePoints: [number, number] = [0, 0];
+    for (let player = 0; player < 2; player += 1) {
+      lifePoints[player] = u32();
+      for (let zone = 0; zone < 15; zone += 1) {
+        if (u8() !== 0) {
+          u8();
+          u32();
+        }
+      }
+      for (let count = 0; count < 6; count += 1) u32();
+    }
+
+    const chainCount = u32();
+    const chain: AuthoritativeChainLink[] = [];
+    for (let index = 0; index < chainCount; index += 1) {
+      const cardCode = u32();
+      const handlerController = u8();
+      const handlerLocation = u8();
+      const handlerSequence = u32();
+      u32();
+      const triggeringController = u8();
+      u8();
+      u32();
+      const description = u64();
+      chain.push({
+        index: index + 1,
+        cardCode,
+        cardName: this.resolveCardName(cardCode),
+        controller: triggeringController,
+        location: handlerLocation,
+        sequence: handlerSequence,
+        description: this.resolveEffectText(description),
+      });
+      void handlerController;
+    }
+    return { lifePoints, chain };
+  }
+
+  private buildBoard(movedToField: boolean, duel: AuthoritativeDuelState): PlaybackFrame {
     const cards: PlaybackFrame["cards"] = [];
-    if (handCard?.code === this.activeCardCode) {
+    for (const card of duel.players[0].hand) {
       cards.push({
-        id: `ocgcore-card-${this.activeCardCode}`,
-        alias: this.activeCardAlias,
-        name: this.activeCardName,
-        kind: "monster",
-        level: this.activeCardLevel,
+        id: `ocgcore-p0-hand-${card.sequence}-${card.code}`,
+        alias: this.displayAlias(card.code),
+        name: card.name,
+        kind: this.cardKind(card.type),
+        ...(this.cardKind(card.type) === "monster" ? { level: card.level } : {}),
         zone: "H",
+        faceUp: card.faceUp || card.controller === 0,
+      });
+    }
+    for (const card of duel.players[0].monsterZones) {
+      if (!card) continue;
+      const fieldSlot = this.fieldSlotForSequence(card.sequence);
+      if (!fieldSlot) continue;
+      cards.push({
+        id: `ocgcore-p0-mzone-${card.sequence}-${card.code}`,
+        alias: this.displayAlias(card.code),
+        name: card.name,
+        kind: "monster",
+        level: card.level,
+        zone: "F",
+        fieldSlot,
+        faceUp: card.faceUp,
+      });
+    }
+    for (const card of duel.players[0].spellTrapZones) {
+      if (!card) continue;
+      const fieldSlot = card.sequence < 5
+        ? `S${card.sequence + 1}` as VisualFieldSlot
+        : card.sequence === 5 ? "FIELD" : null;
+      if (!fieldSlot) continue;
+      cards.push({
+        id: `ocgcore-p0-szone-${card.sequence}-${card.code}`,
+        alias: this.displayAlias(card.code),
+        name: card.name,
+        kind: this.cardKind(card.type),
+        zone: "F",
+        fieldSlot,
+        faceUp: card.faceUp,
+      });
+    }
+    for (const card of duel.players[0].graveyard) {
+      cards.push({
+        id: `ocgcore-p0-grave-${card.sequence}-${card.code}`,
+        alias: this.displayAlias(card.code),
+        name: card.name,
+        kind: this.cardKind(card.type),
+        ...(this.cardKind(card.type) === "monster" ? { level: card.level } : {}),
+        zone: "G",
         faceUp: true,
       });
     }
-    if (fieldCard?.code === this.activeCardCode && fieldSlot) {
-      cards.push({
-        id: `ocgcore-card-${this.activeCardCode}`,
-        alias: this.activeCardAlias,
-        name: this.activeCardName,
-        kind: "monster",
-        level: this.activeCardLevel,
-        zone: "F",
-        fieldSlot,
-        faceUp: (fieldCard.position & POS_FACEUP) !== 0,
-      });
-    }
+
+    const activeFieldCard = duel.players[0].monsterZones.find((card) => card?.code === this.activeCardCode) ?? null;
+    const activeAlias = this.displayAlias(this.activeCardCode);
+    const stateKey = [
+      duel.turnCount,
+      duel.phase,
+      ...duel.players.map((player) => [
+        player.lifePoints,
+        player.deckCount,
+        player.hand.map((card) => card.code).join(","),
+        player.monsterZones.map((card) => card?.code ?? 0).join(","),
+        player.spellTrapZones.map((card) => card?.code ?? 0).join(","),
+        player.graveyard.map((card) => card.code).join(","),
+      ].join(":")),
+      duel.chain.map((link) => link.cardCode).join(","),
+    ].join("-");
 
     return {
-      key: fieldCard ? `ocgcore-after-normal-summon-${fieldCard.sequence}` : "ocgcore-opening-hand",
-      stepNumber: fieldCard ? 1 : 0,
-      label: fieldCard ? `${this.activeCardName} Normal Summoned` : "Real ocgcore opening hand",
-      expression: fieldCard && fieldSlot ? `NS ${this.activeCardAlias}:H>F@${fieldSlot}` : `DRAW ${this.activeCardAlias}:D>H`,
-      lp: 8000,
+      key: `ocgcore-${stateKey}`,
+      stepNumber: Math.max(0, this.currentTurnCount - 1),
+      label: `${this.currentPhaseLabel()} · Player ${this.currentTurnPlayer + 1}`,
+      expression: duel.chain.length > 0
+        ? `CHAIN ${duel.chain.length}`
+        : `${duel.players[0].hand.length} card${duel.players[0].hand.length === 1 ? "" : "s"} in hand`,
+      lp: duel.players[0].lifePoints,
       cards,
-      activeAliases: fieldCard ? [this.activeCardAlias] : [],
-      movements: movedToField && fieldCard
-        ? [{ cardId: `ocgcore-card-${this.activeCardCode}`, alias: this.activeCardAlias, from: "H", to: "F" }]
+      activeAliases: duel.chain.map((link) => this.displayAlias(link.cardCode)),
+      movements: movedToField && activeFieldCard
+        ? [{
+            cardId: `ocgcore-p0-mzone-${activeFieldCard.sequence}-${activeFieldCard.code}`,
+            alias: activeAlias,
+            from: "H",
+            to: "F",
+          }]
         : [],
     };
   }
 
-  private hasFieldCard(): boolean {
-    return Boolean(this.bindings && this.duelHandle > 0 && this.bindings.queryCount(this.duelHandle, 0, LOCATION_MZONE) > 0);
+  private displayAlias(code: number): string {
+    const aliases: Readonly<Record<number, string>> = {
+      [this.activeCardCode]: this.activeCardAlias,
+      [MITSURUGI_PRAYERS]: "PRAYERS",
+      [MITSURUGI_SAJI]: "SAJI",
+    };
+    return aliases[code] ?? `C${code}`;
   }
 
-  private findFieldCard(): QueriedCard | null {
-    if (!this.bindings || this.duelHandle <= 0 || this.bindings.queryCount(this.duelHandle, 0, LOCATION_MZONE) === 0) {
-      return null;
-    }
-    for (let sequence = 0; sequence < 7; sequence += 1) {
-      const card = this.tryQueryCard(LOCATION_MZONE, sequence);
-      if (card?.code === this.activeCardCode) return card;
-    }
-    return null;
+  private cardKind(type: number): "monster" | "spell" | "trap" {
+    if ((type & 0x04) !== 0) return "trap";
+    if ((type & 0x02) !== 0) return "spell";
+    return "monster";
+  }
+
+  private hasFieldCard(): boolean {
+    return Boolean(this.bindings && this.duelHandle > 0 && this.bindings.queryCount(this.duelHandle, 0, LOCATION_MZONE) > 0);
   }
 
   private fieldSlotForSequence(sequence: number): VisualFieldSlot | null {
@@ -777,12 +893,12 @@ export class OcgcoreEngineRuntime {
     return null;
   }
 
-  private tryQueryCard(location: number, sequence: number): QueriedCard | null {
+  private tryQueryCard(location: number, sequence: number, controller: 0 | 1 = 0): QueriedCard | null {
     if (!this.bindings || this.duelHandle <= 0) return null;
     const bytes = this.readBuffer(this.bindings.queryCard, [
       this.duelHandle,
-      QUERY_CODE | QUERY_POSITION,
-      0,
+      QUERY_CARD_STATE,
+      controller,
       location,
       sequence,
       0,
@@ -791,6 +907,13 @@ export class OcgcoreEngineRuntime {
     try {
       return {
         code: queryUint32(bytes, QUERY_CODE),
+        type: queryUint32(bytes, QUERY_TYPE),
+        level: queryUint32(bytes, QUERY_LEVEL),
+        rank: queryUint32(bytes, QUERY_RANK),
+        attack: queryScalar(bytes, QUERY_ATTACK, 4, true),
+        defense: queryScalar(bytes, QUERY_DEFENSE, 4, true),
+        owner: queryScalar(bytes, QUERY_OWNER, 1),
+        isPublic: queryScalar(bytes, QUERY_IS_PUBLIC, 1) !== 0,
         position: queryUint32(bytes, QUERY_POSITION),
         sequence,
       };
@@ -843,6 +966,7 @@ export class OcgcoreEngineRuntime {
       engineVersion: null,
       stepValue: 0,
       board: null,
+      duel: null,
       prompt: null,
     };
     events.push(

@@ -19,9 +19,17 @@ const LOCATION_MZONE = 0x04;
 const POS_FACEDOWN_DEFENSE = 0x08;
 const QUERY_CODE = 0x01;
 const MSG_SELECT_IDLECMD = 11;
+const MSG_SELECT_EFFECTYN = 12;
+const MSG_SELECT_YESNO = 13;
+const MSG_SELECT_OPTION = 14;
+const MSG_SELECT_CARD = 15;
+const MSG_SELECT_CHAIN = 16;
 const MSG_SELECT_PLACE = 18;
 const MSG_SELECT_POSITION = 19;
 const MSG_NEW_TURN = 40;
+const MSG_NEW_PHASE = 41;
+const SAJI_CODE = 18176525;
+const PRAYERS_CODE = 45171524;
 
 let stage = "checking artifacts";
 let handle = 0;
@@ -86,6 +94,15 @@ function readQueryUint32(bytes, wantedFlag) {
 function uint32Bytes(value) {
   const bytes = new Uint8Array(4);
   new DataView(bytes.buffer).setUint32(0, value >>> 0, true);
+  return bytes;
+}
+
+function selectedCardBytes(index) {
+  const bytes = new Uint8Array(9);
+  const view = new DataView(bytes.buffer);
+  view.setInt32(0, 2, true);
+  view.setUint32(4, 1, true);
+  bytes[8] = index;
   return bytes;
 }
 
@@ -218,7 +235,7 @@ try {
   }
 
   announce("allocating duel");
-  handle = create(0x12345678, 0x9abcdef0, 0, 0, 8000, 1, 1);
+  handle = create(0x12345678, 0x9abcdef0, 0, 0, 8000, 2, 1);
   assert.ok(handle > 0, "OCG_CreateDuel did not return a duel handle");
 
   announce("loading Project Ignis base scripts");
@@ -227,18 +244,32 @@ try {
   }
 
   announce("loading deterministic decks");
-  assert.equal(newCard(handle, 0, 0, CARD_CODE, 0, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE), 1);
-  assert.equal(newCard(handle, 1, 0, CARD_CODE, 1, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE), 1);
+  for (const controller of [0, 1]) {
+    for (const code of [SAJI_CODE, PRAYERS_CODE, CARD_CODE]) {
+      assert.equal(newCard(handle, controller, 0, code, controller, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE), 1);
+    }
+  }
 
   announce("starting duel");
   assert.equal(start(handle), 1, "OCG_StartDuel failed");
 
   announce("processing until the first legal-action prompt");
-  const startup = processUntilPause();
-  const messageTypes = startup.packets.map((packet) => packet.type);
-  const idlePacket = startup.packets.findLast((packet) => packet.type === MSG_SELECT_IDLECMD) ?? null;
+  const startupPackets = [];
+  let startupStatus = 2;
+  let idlePacket = null;
+  for (let windowIndex = 0; windowIndex < 16 && !idlePacket; windowIndex += 1) {
+    const result = processUntilPause();
+    startupStatus = result.status;
+    startupPackets.push(...result.packets);
+    idlePacket = result.packets.findLast((packet) => packet.type === MSG_SELECT_IDLECMD) ?? null;
+    if (idlePacket) break;
+    const chainPrompt = result.packets.findLast((packet) => packet.type === MSG_SELECT_CHAIN);
+    assert.ok(chainPrompt, `Expected an early Chain window or idle command; received ${result.packets.map((packet) => packet.type).join(", ")}`);
+    writeResponse(uint32Bytes(0xffffffff));
+  }
+  const messageTypes = startupPackets.map((packet) => packet.type);
   assert.ok(messageTypes.includes(MSG_NEW_TURN), `Missing MSG_NEW_TURN; received ${messageTypes.join(", ")}`);
-  assert.equal(startup.status, 1, `Expected ocgcore to await a response, received status ${startup.status}`);
+  assert.equal(startupStatus, 1, `Expected ocgcore to await a response, received status ${startupStatus}`);
   assert.ok(idlePacket, `Missing MSG_SELECT_IDLECMD; received ${messageTypes.join(", ")}`);
 
   announce("decoding normal-summon action");
@@ -254,10 +285,15 @@ try {
   writeResponse(uint32Bytes(0));
 
   const choiceTrace = [];
+  let pendingPrompt = null;
   for (let choiceIndex = 0; choiceIndex < 4 && queryCount(handle, 0, LOCATION_MZONE) === 0; choiceIndex += 1) {
     const result = processUntilPause();
     choiceTrace.push(...result.packets.map((packet) => packet.type));
-    if (queryCount(handle, 0, LOCATION_MZONE) > 0) break;
+    if (queryCount(handle, 0, LOCATION_MZONE) > 0) {
+      pendingPrompt = result.packets.findLast((packet) =>
+        [MSG_SELECT_EFFECTYN, MSG_SELECT_YESNO, MSG_SELECT_OPTION, MSG_SELECT_CARD, MSG_SELECT_CHAIN, MSG_SELECT_IDLECMD].includes(packet.type)) ?? null;
+      break;
+    }
 
     const prompt = result.packets.findLast((packet) => packet.type === MSG_SELECT_PLACE || packet.type === MSG_SELECT_POSITION);
     assert.ok(prompt, `Expected a place or position prompt; received ${result.packets.map((packet) => packet.type).join(", ")}`);
@@ -280,21 +316,99 @@ try {
   }
 
   announce("verifying the selected card moved");
-  assert.equal(queryCount(handle, 0, LOCATION_HAND), 0, "Player 0 hand should be empty after the summon");
+  assert.equal(queryCount(handle, 0, LOCATION_HAND), 1, "Player 0 should still hold Mitsurugi Prayers after the summon");
   assert.equal(queryCount(handle, 0, LOCATION_MZONE), 1, "Player 0 should have one monster on the field");
   const monsterQuery = readBuffer(queryCard, handle, QUERY_CODE, 0, LOCATION_MZONE, 0, 0);
   assert.equal(readQueryUint32(monsterQuery, QUERY_CODE), CARD_CODE, "M1 query returned the wrong card code");
   const fieldQuery = readBuffer(queryField, handle);
   assert.ok(fieldQuery.byteLength > 0, "Field query returned no data");
 
+  announce("activating and resolving Aramasa's search effect");
+  let activatedAramasa = false;
+  let selectedSearchTarget = false;
+  const effectTrace = [];
+  for (let choiceIndex = 0; choiceIndex < 24 && queryCount(handle, 0, LOCATION_HAND) < 2; choiceIndex += 1) {
+    if (!pendingPrompt) {
+      const result = processUntilPause();
+      effectTrace.push(...result.packets.map((packet) => packet.type));
+      pendingPrompt = result.packets.findLast((packet) =>
+        [MSG_SELECT_EFFECTYN, MSG_SELECT_YESNO, MSG_SELECT_OPTION, MSG_SELECT_CARD, MSG_SELECT_CHAIN, MSG_SELECT_IDLECMD].includes(packet.type)) ?? null;
+    }
+    assert.ok(pendingPrompt, "Expected an effect or Chain prompt while resolving Aramasa");
+
+    if (pendingPrompt.type === MSG_SELECT_CHAIN) {
+      const player = pendingPrompt.payload[1];
+      const count = new DataView(
+        pendingPrompt.payload.buffer,
+        pendingPrompt.payload.byteOffset,
+        pendingPrompt.payload.byteLength,
+      ).getUint32(12, true);
+      if (player === 0 && count > 0 && !activatedAramasa) {
+        writeResponse(uint32Bytes(0));
+        activatedAramasa = true;
+      } else {
+        writeResponse(uint32Bytes(0xffffffff));
+      }
+    } else if (pendingPrompt.type === MSG_SELECT_EFFECTYN) {
+      writeResponse(uint32Bytes(1));
+      activatedAramasa = true;
+    } else if (pendingPrompt.type === MSG_SELECT_YESNO) {
+      writeResponse(uint32Bytes(0));
+    } else if (pendingPrompt.type === MSG_SELECT_OPTION) {
+      writeResponse(uint32Bytes(0));
+    } else if (pendingPrompt.type === MSG_SELECT_CARD) {
+      writeResponse(selectedCardBytes(0));
+      selectedSearchTarget = true;
+    } else {
+      throw new Error(`Reached idle command before Aramasa resolved; trace: ${effectTrace.join(", ")}`);
+    }
+    pendingPrompt = null;
+  }
+
+  assert.equal(activatedAramasa, true, "Aramasa's trigger was not activated");
+  assert.equal(selectedSearchTarget, true, "Aramasa's search target was not selected");
+  assert.equal(queryCount(handle, 0, LOCATION_HAND), 2, "Aramasa should add Saji to Player 0's hand");
+  const handCodes = Array.from({ length: queryCount(handle, 0, LOCATION_HAND) }, (_, sequence) => {
+    const query = readBuffer(queryCard, handle, QUERY_CODE, 0, LOCATION_HAND, sequence, 0);
+    return readQueryUint32(query, QUERY_CODE);
+  });
+  assert.ok(handCodes.includes(SAJI_CODE), `Expected Saji in hand; found ${handCodes.join(", ")}`);
+
+  announce("advancing through a real phase transition");
+  for (let windowIndex = 0; windowIndex < 16 && pendingPrompt?.type !== MSG_SELECT_IDLECMD; windowIndex += 1) {
+    if (pendingPrompt?.type === MSG_SELECT_CHAIN) {
+      writeResponse(uint32Bytes(0xffffffff));
+      pendingPrompt = null;
+    }
+    const result = processUntilPause();
+    effectTrace.push(...result.packets.map((packet) => packet.type));
+    pendingPrompt = result.packets.findLast((packet) =>
+      packet.type === MSG_SELECT_CHAIN || packet.type === MSG_SELECT_IDLECMD) ?? null;
+    assert.ok(pendingPrompt, `Expected a Chain window or idle command after Aramasa resolved; received ${result.packets.map((packet) => packet.type).join(", ")}`);
+  }
+  assert.equal(pendingPrompt?.type, MSG_SELECT_IDLECMD, "Expected the Main Phase idle command after the Chain resolved");
+  writeResponse(uint32Bytes(7));
+  pendingPrompt = null;
+  let sawPhaseTransition = false;
+  for (let choiceIndex = 0; choiceIndex < 8 && !sawPhaseTransition; choiceIndex += 1) {
+    const result = processUntilPause();
+    effectTrace.push(...result.packets.map((packet) => packet.type));
+    sawPhaseTransition = result.packets.some((packet) => packet.type === MSG_NEW_PHASE || packet.type === MSG_NEW_TURN);
+    const chainPrompt = result.packets.findLast((packet) => packet.type === MSG_SELECT_CHAIN);
+    if (!sawPhaseTransition && chainPrompt) writeResponse(uint32Bytes(0xffffffff));
+  }
+  assert.equal(sawPhaseTransition, true, "End-turn response did not produce a phase or turn transition");
+
   console.log(JSON.stringify({
     apiVersion: `${versionMajor()}.${versionMinor()}`,
     startupMessageTypes: messageTypes,
     choiceMessageTypes: choiceTrace,
+    effectMessageTypes: effectTrace,
     bundle: bundle.id,
-    resolvedAction: `Normal Summon ${CARD_NAME} to M1`,
+    resolvedAction: `Normal Summon ${CARD_NAME}, resolve its search, and advance phase`,
     field: {
       player0HandCount: queryCount(handle, 0, LOCATION_HAND),
+      player0HandCodes: handCodes,
       player0MonsterCount: queryCount(handle, 0, LOCATION_MZONE),
       queriedCardCode: readQueryUint32(monsterQuery, QUERY_CODE),
       fieldQueryBytes: fieldQuery.byteLength,

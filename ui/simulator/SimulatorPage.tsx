@@ -9,6 +9,7 @@ import {
   type EngineSnapshot,
   type EngineWorkerPort,
 } from "@dln/simulator";
+import { AuthoritativeDuelView } from "./AuthoritativeDuelView";
 import { SimulatorBoardPreview } from "./SimulatorBoardPreview";
 import "./simulator.css";
 
@@ -141,8 +142,8 @@ export function SimulatorPage() {
           <p className="eyebrow">Project Ignis ocgcore · live WebAssembly worker</p>
           <h1>Simulator</h1>
           <p>
-            The board is now the primary surface. Every engine pause becomes an explicit action, zone, or position choice
-            directly underneath it instead of being silently auto-resolved.
+            The board is now driven by complete field queries. Every engine pause becomes an explicit action, effect,
+            selection, Chain, zone, position, or phase choice instead of being silently auto-resolved.
           </p>
         </div>
         <div className={`simulator-status simulator-status-${snapshot.phase}`}>
@@ -152,6 +153,8 @@ export function SimulatorPage() {
       </header>
 
       <SimulatorBoardPreview frame={snapshot.board} />
+
+      <AuthoritativeDuelView duel={snapshot.duel} />
 
       <ChoiceResolver
         prompt={snapshot.prompt}
@@ -166,9 +169,9 @@ export function SimulatorPage() {
             <span>{ready ? "Ready" : snapshot.phase}</span>
           </div>
           <dl className="engine-facts">
-            <div><dt>Duel scope</dt><dd>Deterministic one-card decks</dd></div>
+            <div><dt>Duel scope</dt><dd>Deterministic Mitsurugi scenario</dd></div>
             <div><dt>Execution</dt><dd>Web Worker + real WASM</dd></div>
-            <div><dt>Board source</dt><dd>{snapshot.board ? "OCG field queries" : "Waiting"}</dd></div>
+            <div><dt>Board source</dt><dd>{snapshot.duel ? "Complete OCG field queries" : "Waiting"}</dd></div>
             <div><dt>Current choice</dt><dd>{snapshot.prompt?.title ?? "No choice pending"}</dd></div>
             <div><dt>Core API</dt><dd>{snapshot.engineVersion === null ? "Not loaded" : snapshot.engineVersion.toFixed(1)}</dd></div>
             <div><dt>Process status</dt><dd>{ready ? processStatus : "Waiting"}</dd></div>
@@ -201,11 +204,11 @@ export function SimulatorPage() {
       </div>
 
       <section className="simulator-next">
-        <p className="eyebrow">Next checkpoint</p>
-        <h2>Use this same choice resolver for real Mitsurugi effects, targets, chains, and card selections.</h2>
+        <p className="eyebrow">Foundation complete</p>
+        <h2>Play the deterministic Mitsurugi line through the real rules engine.</h2>
         <p>
-          Action, zone, and position prompts now share one typed surface. The next layer expands the same model to card lists,
-          yes-or-no effects, chain windows, and multi-select prompts from the actual Mitsurugi scripts.
+          Summon Aramasa, resolve its search, pass or build Chain Links, and move between phases. The choices and the
+          two-player board snapshot come directly from ocgcore; the interface does not invent legal actions or card movement.
         </p>
       </section>
     </section>

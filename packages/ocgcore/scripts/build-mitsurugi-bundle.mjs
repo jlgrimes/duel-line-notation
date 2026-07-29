@@ -104,7 +104,10 @@ function unpackSetcodes(value) {
 const database = new DatabaseSync(resolve(babelCdbRoot, "cards.cdb"), { readOnly: true });
 const placeholders = cardCodes.map(() => "?").join(",");
 const rows = database.prepare(`
-  SELECT d.id, t.name, d.alias, d.setcode, d.type, d.atk, d.def, d.level, d.race, d.attribute
+  SELECT d.id, t.name, t.desc,
+    t.str1, t.str2, t.str3, t.str4, t.str5, t.str6, t.str7, t.str8,
+    t.str9, t.str10, t.str11, t.str12, t.str13, t.str14, t.str15, t.str16,
+    d.alias, d.setcode, d.type, d.atk, d.def, d.level, d.race, d.attribute
   FROM datas d
   JOIN texts t ON t.id = d.id
   WHERE d.id IN (${placeholders})
@@ -119,6 +122,8 @@ if (rows.length !== cardCodes.length) {
 const cards = rows.map((row) => ({
   code: Number(row.id),
   name: String(row.name),
+  description: String(row.desc),
+  effectStrings: Array.from({ length: 16 }, (_, index) => String(row[`str${index + 1}`])),
   alias: Number(row.alias),
   setcodes: unpackSetcodes(row.setcode),
   type: Number(row.type),

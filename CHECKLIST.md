@@ -198,16 +198,20 @@ The current simulator vertical slice is intentionally tiny but real:
 - [x] Map the selected engine sequence to M1–M5 instead of hard-coding M1 after every action.
 - [x] Put the game board before diagnostics and logs on the Simulator page.
 
+## Completed
+
+- [x] Replace the bootstrap-specific board builder with a generic full-field snapshot builder.
+- [x] Query both players' hands, Monster Zones, Spell & Trap Zones, GYs, banished cards, Extra Decks, and Deck counts.
+- [x] Include LP, turn player, turn count, phase, and active Chain state.
+- [x] Model hidden and public information separately in the two-player state view.
+
 ## Still required
 
-- [ ] Replace the bootstrap-specific board builder with a generic full-field snapshot builder.
-- [ ] Query every occupied sequence for both players and every supported location.
-- [ ] Include complete LP, turn player, turn count, phase, priority, and chain state.
+- [ ] Track priority ownership explicitly.
 - [ ] Include card status, reason, owner, controller, position, type, level/rank/link, counters, and overlays.
 - [ ] Preserve stable card instance IDs across moves instead of relying on bootstrap-specific IDs.
 - [ ] Build state diffs from consecutive snapshots rather than manually declaring movement.
 - [ ] Make animations derive from engine-observed state transitions.
-- [ ] Model hidden and public information separately.
 - [ ] Add snapshot serialization fixtures for tests and replay/debug reports.
 
 ---
@@ -237,18 +241,20 @@ The current simulator vertical slice is intentionally tiny but real:
 - [ ] Confirm selecting each of M1–M5 renders the card in the chosen zone.
 - [ ] Confirm a future scenario with multiple legal positions displays and resolves the position chooser correctly.
 
-## Still required prompt types
+## Completed prompt types
 
-- [ ] Generic idle commands: Set, activate Spell/Trap, activate monster effect, change position, move to Battle Phase, move to End Phase.
-- [ ] `MSG_SELECT_BATTLECMD`.
-- [ ] `MSG_SELECT_EFFECTYN`.
-- [ ] `MSG_SELECT_YESNO`.
-- [ ] `MSG_SELECT_OPTION`.
-- [ ] `MSG_SELECT_CARD`.
-- [ ] `MSG_SELECT_UNSELECT_CARD`.
-- [ ] Tribute selection.
-- [ ] Chain selection and optional chain pass.
-- [ ] Sum/material selection.
+- [x] Generic idle commands: Set, activate Spell/Trap, activate monster effect, change position, move to Battle Phase, move to End Phase.
+- [x] `MSG_SELECT_BATTLECMD`.
+- [x] `MSG_SELECT_EFFECTYN`.
+- [x] `MSG_SELECT_YESNO`.
+- [x] `MSG_SELECT_OPTION`.
+- [x] `MSG_SELECT_CARD`.
+- [x] `MSG_SELECT_UNSELECT_CARD`.
+- [x] Tribute selection.
+- [x] Chain selection and optional chain pass.
+- [x] Sum/material selection.
+
+## Still required prompt types
 - [ ] Counter selection.
 - [ ] Sort-card and sort-chain choices.
 - [ ] Announce card, number, race, and attribute choices.
@@ -262,21 +268,18 @@ The current simulator vertical slice is intentionally tiny but real:
 
 # 7. Card database and Lua script resolver
 
-## Current limitation
+## Completed
 
-The simulator currently registers one scriptless bootstrap card directly in memory. It does **not** yet load the real Yu-Gi-Oh! card database or resolve real card scripts.
+- [x] Pin Project Ignis card-data and card-script revisions in a versioned bundle manifest.
+- [x] Generate the minimum Mitsurugi card-data bundle from BabelCDB.
+- [x] Register real card records through the ocgcore card reader.
+- [x] Register and load Project Ignis constants, utilities, procedures, and individual card scripts in memory.
+- [x] Surface missing-script and core diagnostics through the worker event log.
+- [x] Validate bundle content hashes and required bootstrap scripts in tests.
 
 ## Still required
 
-- [ ] Choose and document the authoritative card-data source and update process.
-- [ ] Add a build-time or runtime card database package compatible with the pinned core.
-- [ ] Implement the card reader against real card records.
-- [ ] Implement the script reader/resolver expected by `ocgcore`.
-- [ ] Package required constants and utility scripts.
-- [ ] Package individual `c<card-code>.lua` scripts.
-- [ ] Add deterministic script lookup diagnostics.
 - [ ] Add tests for missing scripts, malformed scripts, and script errors.
-- [ ] Add a card-data/script version manifest.
 - [ ] Verify card codes, aliases, types, levels/ranks/links, races, attributes, ATK/DEF, scales, and link markers.
 - [ ] Confirm legal licensing/distribution boundaries for bundled data and scripts.
 
@@ -288,24 +291,27 @@ The simulator currently registers one scriptless bootstrap card directly in memo
 
 Replace Mystical Elf with a small, real Pure Mitsurugi opening that exercises scripts, searches, Ritual Summons, tributes, triggered effects, and choice resolution.
 
+## Completed
+
+- [x] Load real records and scripts for the 14-card Mitsurugi foundation.
+- [x] Add Mitsurugi no Mikoto, Aramasa.
+- [x] Add Mitsurugi Prayers.
+- [x] Add Ame no Habakiri no Mitsurugi.
+- [x] Add Ame no Murakumo no Mitsurugi.
+- [x] Add the required Ritual Spells and procedure scripts.
+- [x] Define a deterministic opening hand and deck order.
+- [x] Render real card scans for the loaded simulator deck.
+- [x] Decode Aramasa's legal summon, trigger, Chain, and search choices.
+- [x] Add a real-core CI smoke scenario for Normal Summon Aramasa → resolve its search → advance phase.
+
 ## Still required
 
-- [ ] Load real records and scripts for the minimum Mitsurugi card set.
-- [ ] Add Mitsurugi no Miko, Aramasa.
-- [ ] Add Mitsurugi Prayers.
-- [ ] Add Ame no Habakiri no Mitsurugi.
-- [ ] Add Ame no Murakumo no Mitsurugi.
-- [ ] Add the required Ritual Spell(s) and remaining minimum engine pieces.
-- [ ] Define a deterministic opening hand and deck order.
-- [ ] Render real card scans for the loaded simulator deck.
-- [ ] Decode Aramasa's legal activation/summon choices.
 - [ ] Decode Prayers and Ritual-material selections.
 - [ ] Resolve tribute-trigger ordering correctly.
 - [ ] Resolve simultaneous triggers and Chain construction through the choice UI.
 - [ ] Query and render every resulting move from the engine.
 - [ ] Complete one verified Mitsurugi line from opening hand to end board.
 - [ ] Compare the engine-produced line with the authored DLN line.
-- [ ] Add a CI smoke scenario for that exact Mitsurugi line.
 
 ---
 
