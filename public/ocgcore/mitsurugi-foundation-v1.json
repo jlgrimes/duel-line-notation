@@ -23,6 +23,25 @@
     {
       "code": 12210097,
       "name": "Mitsurugi Sacred Boundary",
+      "description": "Your opponent cannot target \"Mitsurugi\" Ritual Monsters you control with effects of monsters that were Special Summoned from the Extra Deck. You can target 4 \"Mitsurugi\" cards in your GY, except \"Mitsurugi Sacred Boundary\"; shuffle them into the Deck, then if your opponent controls a monster, make them Tribute 1 monster they control (their choice). You can only use this effect of \"Mitsurugi Sacred Boundary\" once per turn.",
+      "effectStrings": [
+        "Shuffle 4 \"Mitsurugi\" cards from your GY into the Deck",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -40,6 +59,25 @@
     {
       "code": 13332685,
       "name": "Ame no Habakiri no Mitsurugi",
+      "description": "You can Ritual Summon this card with \"Mitsurugi Ritual\". Monsters your opponent controls lose 800 ATK. You can reveal this card in your hand; Special Summon 1 \"Mitsurugi\" monster from your Deck, then Tribute 1 monster you control. You can only use this effect of \"Ame no Habakiri no Mitsurugi\" once per Duel. If this card is Tributed: You can add 1 \"Mitsurugi\" card from your Deck to your hand, except \"Ame no Habakiri no Mitsurugi\", then you can Special Summon this card. You can only use this effect of \"Ame no Habakiri no Mitsurugi\" once per turn.",
+      "effectStrings": [
+        "Special Summon 1 \"Mitsurugi\" monster from your Deck, then Tribute 1 monster you control",
+        "Add 1 \"Mitsurugi\" card from your Deck to your hand, except \"Ame no Habakiri no Mitsurugi\"",
+        "Special Summon this card?",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -57,6 +95,25 @@
     {
       "code": 17954937,
       "name": "Mitsurugi Great Purification",
+      "description": "When your opponent activates a card or effect: Tribute 1 Level 5 or higher Reptile monster; negate that effect, and if you do, destroy that card. You can banish this card from your GY, then target 1 Reptile monster in your GY; Special Summon it, and if you do, Tribute 1 other monster you control. You can only use 1 \"Mitsurugi Great Purification\" effect per turn, and only once that turn.",
+      "effectStrings": [
+        "Negate that effect, and if you do, destroy that card",
+        "Special Summon 1 Reptile monster from your GY",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -74,6 +131,25 @@
     {
       "code": 18176525,
       "name": "Mitsurugi no Mikoto, Saji",
+      "description": "If this card is Normal or Special Summoned, or if this card is Tributed: You can add 1 \"Mitsurugi\" Spell/Trap from your Deck to your hand. If another Reptile monster(s) you control would be destroyed by battle or card effect, you can Tribute this card instead. You can only use each effect of \"Mitsurugi no Mikoto, Saji\" once per turn.",
+      "effectStrings": [
+        "Add 1 \"Mitsurugi\" Spell/Trap from your Deck to your hand",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -91,6 +167,25 @@
     {
       "code": 19899073,
       "name": "Ame no Murakumo no Mitsurugi",
+      "description": "You can Ritual Summon this card with \"Mitsurugi Ritual\". If this card is Special Summoned: You can destroy all monsters your opponent controls. When your opponent activates a card or effect (Quick Effect): You can activate this effect; your opponent can discard 1 card, or that effect is negated. If this card is Tributed: You can add 1 \"Mitsurugi\" card from your Deck to your hand, except \"Ame no Murakumo no Mitsurugi\", then you can Special Summon this card. You can only use each effect of \"Ame no Murakumo no Mitsurugi\" once per turn.",
+      "effectStrings": [
+        "Destroy all monsters your opponent controls",
+        "Your opponent can discard 1 card, or that effect is negated",
+        "Add 1 \"Mitsurugi\" card from your Deck to your hand",
+        "Discard 1 card",
+        "That effect is negated",
+        "Special Summon this card?",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -108,6 +203,25 @@
     {
       "code": 40543231,
       "name": "Mitsurugi no Mikoto, Aramasa",
+      "description": "If this card is Normal or Special Summoned, or if this card is Tributed: You can add 1 \"Mitsurugi\" monster from your Deck to your hand, except \"Mitsurugi no Mikoto, Aramasa\". If another Reptile monster(s) you control would be destroyed by battle or card effect, you can Tribute this card instead. You can only use each effect of \"Mitsurugi no Mikoto, Aramasa\" once per turn.",
+      "effectStrings": [
+        "Add 1 \"Mitsurugi\" monster from your Deck to your hand, except \"Mitsurugi no Mikoto, Aramasa\"",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -125,6 +239,25 @@
     {
       "code": 45171524,
       "name": "Mitsurugi Prayers",
+      "description": "When you activate this card, you can also Tribute 1 Reptile monster in your hand or field; apply 1 of these effects, or if you Tributed a monster at activation, you can apply both effects in sequence.\r\n● Add 1 \"Mitsurugi\" monster from your Deck to your hand.\r\n● Take 800 damage, then you can Special Summon 1 \"Mitsurugi\" monster from your hand or GY, but it cannot attack directly.\r\nYou can only activate 1 \"Mitsurugi Prayers\" per turn.",
+      "effectStrings": [
+        "Apply 1 of these effects",
+        "Activate this card by Tributing 1 Reptile monster in your hand or field?",
+        "Add 1 \"Mitsurugi\" monster from your Deck to your hand",
+        "Take 800 damage",
+        "Apply both effects, in sequence",
+        "Special Summon 1 \"Mitsurugi\" monster from your hand or GY?",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -142,6 +275,25 @@
     {
       "code": 49604192,
       "name": "Mitsurugi Tempest",
+      "description": "If you have a \"Mitsurugi\" Ritual Spell in your GY: Tribute 3 monsters whose original names are \"Ame no Murakumo no Mitsurugi\", \"Futsu no Mitama no Mitsurugi\", and \"Ame no Habakiri no Mitsurugi\"; make your opponent banish exactly 8 cards from their hand, Extra Deck, field, and/or GY. You can only activate 1 \"Mitsurugi Tempest\" per turn.",
+      "effectStrings": [
+        "Make your opponent banish exactly 8 cards from their hand, Extra Deck, field, and/or GY",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -159,6 +311,25 @@
     {
       "code": 49721684,
       "name": "Mitsurugi Mirror",
+      "description": "This card can be used to Ritual Summon any Reptile Ritual Monster from your hand or GY. You must also Tribute Reptile monsters from your hand or field whose total Levels equal or exceed the Level of the Ritual Monster. If \"Ame no Murakumo no Mitsurugi\", \"Futsu no Mitama no Mitsurugi\", or \"Ame no Habakiri no Mitsurugi\" you control is Tributed, while this card is in your GY: You can shuffle this card into the Deck. You can only use each effect of \"Mitsurugi Mirror\" once per turn.",
+      "effectStrings": [
+        "Ritual Summon any Reptile Ritual Monster from your hand or GY",
+        "Shuffle this card into the Deck",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -176,6 +347,25 @@
     {
       "code": 55397172,
       "name": "Futsu no Mitama no Mitsurugi",
+      "description": "You can Ritual Summon this card with \"Mitsurugi Ritual\". If your opponent Special Summons a monster(s) (except during the Damage Step): You can target 1 Reptile monster in your GY, except \"Futsu no Mitama no Mitsurugi\"; Special Summon it. You can only activate this effect of \"Futsu no Mitama no Mitsurugi\" once per Chain. If this card is Tributed: You can add 1 \"Mitsurugi\" card from your Deck to your hand, except \"Futsu no Mitama no Mitsurugi\", then you can Special Summon this card. You can only use this effect of \"Futsu no Mitama no Mitsurugi\" once per turn.",
+      "effectStrings": [
+        "Special Summon 1 Reptile monster from your GY",
+        "Add 1 \"Mitsurugi\" card from your Deck to your hand",
+        "Special Summon this card?",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -193,6 +383,25 @@
     {
       "code": 76725398,
       "name": "Mitsurugi Magatama",
+      "description": "During the Main Phase: Activate 1 of these effects;\r\n● Tribute 1 Reptile monster, then target 1 face-up card your opponent controls; destroy it.\r\n● Ritual Summon 1 \"Mitsurugi\" Ritual Monster from your hand, by Tributing monsters you control whose total Levels equal or exceed its Level.\r\nYou can only activate 1 \"Mitsurugi Magatama\" per turn.",
+      "effectStrings": [
+        "Activate 1 of these effects",
+        "Destroy 1 face-up card your opponent controls",
+        "Ritual Summon 1 \"Mitsurugi\" Ritual Monster",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -210,6 +419,25 @@
     {
       "code": 76948970,
       "name": "Mitsurugi no Miko, Wousu",
+      "description": "You can Special Summon this card (from your hand) by Tributing 1 other Reptile monster from your hand and 1 monster your opponent controls, but you cannot Special Summon nor activate monster effects for the rest of this turn, except Reptile monsters. You can only Special Summon \"Mitsurugi no Miko, Wousu\" once per turn this way. If this card is Tributed: You can discard 1 card, and if you do, add this card to your hand. You can only use this effect of \"Mitsurugi no Miko, Wousu\" once per turn.",
+      "effectStrings": [
+        "Special Summon (\"Mitsurugi no Miko, Wousu\")",
+        "Discard 1 card, and if you do, add this card to your hand",
+        "Affected by \"Mitsurugi no Miko, Wousu\": cannot Special Summon nor activate monster effects, except Reptile monsters",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -227,6 +455,25 @@
     {
       "code": 81560239,
       "name": "Mitsurugi Ritual",
+      "description": "This card can be used to Ritual Summon any Reptile Ritual Monster. Activate 1 of these effects (but you can only use each effect of \"Mitsurugi Ritual\" once per turn);\r\n● Ritual Summon 1 Reptile Ritual Monster from your Deck, by Tributing Reptile monsters from your hand or field whose total Levels equal the Level of the Ritual Monster.\r\n● Ritual Summon 1 Reptile Ritual Monster from your hand, by Tributing up to 2 Reptile monsters from your hand, Deck, or field, whose total Levels equal the Level of the Ritual Monster.",
+      "effectStrings": [
+        "Activate 1 of these effects",
+        "Ritual Summon 1 Reptile Ritual Monster from your Deck",
+        "Ritual Summon 1 Reptile Ritual Monster from your hand",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445
@@ -244,6 +491,25 @@
     {
       "code": 82782870,
       "name": "Mitsurugi no Mikoto, Kusanagi",
+      "description": "If this card is Normal or Special Summoned, or if this card is Tributed: You can target 1 \"Mitsurugi\" card in your GY or banishment, except \"Mitsurugi no Mikoto, Kusanagi\"; add it to your hand. If another Reptile monster(s) you control would be destroyed by battle or card effect, you can Tribute this card instead. You can only use each effect of \"Mitsurugi no Mikoto, Kusanagi\" once per turn.",
+      "effectStrings": [
+        "Add 1 \"Mitsurugi\" card from your GY or banishment to your hand",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "alias": 0,
       "setcodes": [
         445

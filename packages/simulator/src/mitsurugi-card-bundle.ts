@@ -3,6 +3,8 @@ export const MITSURUGI_BUNDLE_PATH = "/ocgcore/mitsurugi-foundation-v1.json";
 export interface OcgcoreCardRecord {
   code: number;
   name: string;
+  description: string;
+  effectStrings: string[];
   alias: number;
   setcodes: number[];
   type: number;
@@ -70,9 +72,15 @@ function parseCard(value: unknown): OcgcoreCardRecord {
   if (!Array.isArray(setcodes) || !setcodes.every((setcode) => Number.isInteger(setcode) && setcode > 0 && setcode <= 0xffff)) {
     throw new Error(`Mitsurugi card ${String(value.code)} has invalid setcodes.`);
   }
+  if (!Array.isArray(value.effectStrings) || value.effectStrings.length !== 16
+    || !value.effectStrings.every((text) => typeof text === "string")) {
+    throw new Error(`Mitsurugi card ${String(value.code)} has invalid effect strings.`);
+  }
   return {
     code: requireInteger(value, "code"),
     name: requireString(value, "name"),
+    description: requireString(value, "description"),
+    effectStrings: [...value.effectStrings] as string[],
     alias: requireInteger(value, "alias"),
     setcodes: [...setcodes] as number[],
     type: requireInteger(value, "type"),

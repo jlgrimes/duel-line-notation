@@ -68,6 +68,7 @@ export class WorkerDuelEngine implements DuelEngine {
       engineVersion: null,
       stepValue: 0,
       board: null,
+      duel: null,
       prompt: null,
     };
     this.emit({ type: "status", phase: "starting", message: this.currentSnapshot.statusMessage });
