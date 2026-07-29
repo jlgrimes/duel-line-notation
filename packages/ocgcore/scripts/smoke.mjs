@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
@@ -8,7 +8,11 @@ const distRoot = resolve(packageRoot, "dist");
 const modulePath = resolve(distRoot, "ocgcore.js");
 const wasmPath = resolve(distRoot, "ocgcore.wasm");
 
-const CARD_CODE = 15025844; // Mystical Elf
+const bundlePath = resolve(packageRoot, "../../public/ocgcore/mitsurugi-foundation-v1.json");
+const bundle = JSON.parse(readFileSync(bundlePath, "utf8"));
+const CARD_CODE = bundle.bootstrapCardCode;
+const CARD_NAME = bundle.cards.find((card) => card.code === CARD_CODE)?.name;
+assert.equal(typeof CARD_NAME, "string", "Mitsurugi bundle bootstrap card is missing");
 const LOCATION_DECK = 0x01;
 const LOCATION_HAND = 0x02;
 const LOCATION_MZONE = 0x04;
@@ -24,6 +28,9 @@ let handle = 0;
 let module;
 let destroy;
 let clearCardData;
+let clearScripts;
+let clearLog;
+let getLog;
 
 function announce(nextStage) {
   stage = nextStage;
@@ -103,7 +110,13 @@ try {
   const versionMajor = module.cwrap("dln_ocg_version_major", "number", []);
   const versionMinor = module.cwrap("dln_ocg_version_minor", "number", []);
   const setCardData = module.cwrap("dln_ocg_set_card_data", "number", Array(12).fill("number"));
+  const setCardSetcodes = module.cwrap("dln_ocg_set_card_setcodes", "number", Array(3).fill("number"));
   clearCardData = module.cwrap("dln_ocg_clear_card_data", null, []);
+  const setScript = module.cwrap("dln_ocg_set_script", "number", Array(3).fill("number"));
+  clearScripts = module.cwrap("dln_ocg_clear_scripts", null, []);
+  const loadScript = module.cwrap("dln_ocg_load_script", "number", Array(2).fill("number"));
+  clearLog = module.cwrap("dln_ocg_clear_log", null, []);
+  getLog = module.cwrap("dln_ocg_get_log", "number", ["number"]);
   const create = module.cwrap("dln_ocg_create", "number", Array(7).fill("number"));
   destroy = module.cwrap("dln_ocg_destroy", "number", ["number"]);
   const newCard = module.cwrap("dln_ocg_new_card", "number", Array(8).fill("number"));
@@ -138,6 +151,19 @@ try {
     }
   };
 
+  const withBytes = (bytes, action) => {
+    const pointer = module._malloc(Math.max(1, bytes.byteLength));
+    try {
+      if (bytes.byteLength > 0) module.HEAPU8.set(bytes, pointer);
+      return action(pointer);
+    } finally {
+      module._free(pointer);
+    }
+  };
+
+  const encoder = new TextEncoder();
+  const withName = (name, action) => withBytes(encoder.encode(`${name}\0`), action);
+
   const processUntilPause = () => {
     const packets = [];
     let status = 2;
@@ -154,25 +180,51 @@ try {
   assert.equal(versionMajor(), 11, "Unexpected ocgcore API major version");
   assert.equal(versionMinor(), 0, "Unexpected ocgcore API minor version");
 
-  announce("registering Mystical Elf card data");
-  assert.equal(setCardData(
-    CARD_CODE,
-    0,
-    0x11,
-    4,
-    0x10,
-    0x02,
-    0,
-    800,
-    2000,
-    0,
-    0,
-    0,
-  ), 1, "Could not register card data");
+  announce("registering pinned Mitsurugi card data and scripts");
+  clearCardData();
+  clearScripts();
+  clearLog();
+  for (const card of bundle.cards) {
+    const race = BigInt(card.race);
+    assert.equal(setCardData(
+      card.code,
+      card.alias,
+      card.type,
+      card.level,
+      card.attribute,
+      Number(race & 0xffff_ffffn),
+      Number((race >> 32n) & 0xffff_ffffn),
+      card.attack,
+      card.defense,
+      card.leftScale,
+      card.rightScale,
+      card.linkMarker,
+    ), 1, `Could not register ${card.name}`);
+    const setcodes = new Uint16Array(card.setcodes);
+    assert.equal(
+      withBytes(new Uint8Array(setcodes.buffer), (pointer) => setCardSetcodes(card.code, pointer, setcodes.length)),
+      1,
+      `Could not register ${card.name} setcodes`,
+    );
+  }
+  for (const script of bundle.scripts) {
+    const source = encoder.encode(script.source);
+    assert.equal(
+      withName(script.name, (namePointer) =>
+        withBytes(source, (sourcePointer) => setScript(namePointer, sourcePointer, source.byteLength))),
+      1,
+      `Could not register ${script.name}`,
+    );
+  }
 
   announce("allocating duel");
   handle = create(0x12345678, 0x9abcdef0, 0, 0, 8000, 1, 1);
   assert.ok(handle > 0, "OCG_CreateDuel did not return a duel handle");
+
+  announce("loading Project Ignis base scripts");
+  for (const scriptName of bundle.baseScripts) {
+    assert.equal(withName(scriptName, (pointer) => loadScript(handle, pointer)), 1, `Could not load ${scriptName}`);
+  }
 
   announce("loading deterministic decks");
   assert.equal(newCard(handle, 0, 0, CARD_CODE, 0, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE), 1);
@@ -239,7 +291,8 @@ try {
     apiVersion: `${versionMajor()}.${versionMinor()}`,
     startupMessageTypes: messageTypes,
     choiceMessageTypes: choiceTrace,
-    resolvedAction: "Normal Summon Mystical Elf to M1",
+    bundle: bundle.id,
+    resolvedAction: `Normal Summon ${CARD_NAME} to M1`,
     field: {
       player0HandCount: queryCount(handle, 0, LOCATION_HAND),
       player0MonsterCount: queryCount(handle, 0, LOCATION_MZONE),
@@ -252,10 +305,25 @@ try {
   assert.equal(destroy(handle), 1, "OCG_DestroyDuel failed");
   handle = 0;
   clearCardData();
+  clearScripts();
+  clearLog();
   announce("passed");
 } catch (error) {
   console.error(`[ocgcore smoke] FAILED during ${stage}`);
   console.error(conciseError(error));
+  if (module && getLog) {
+    const lengthPointer = module._malloc(4);
+    try {
+      module.HEAPU32[lengthPointer >>> 2] = 0;
+      const pointer = getLog(lengthPointer);
+      const length = module.HEAPU32[lengthPointer >>> 2];
+      if (pointer > 0 && length > 0) {
+        console.error(`[ocgcore smoke] core diagnostic:\n${new TextDecoder().decode(module.HEAPU8.slice(pointer, pointer + length))}`);
+      }
+    } finally {
+      module._free(lengthPointer);
+    }
+  }
   process.exitCode = 1;
 } finally {
   if (handle > 0 && destroy) {
@@ -268,6 +336,20 @@ try {
   if (clearCardData) {
     try {
       clearCardData();
+    } catch {
+      // Preserve the original failure.
+    }
+  }
+  if (clearScripts) {
+    try {
+      clearScripts();
+    } catch {
+      // Preserve the original failure.
+    }
+  }
+  if (clearLog) {
+    try {
+      clearLog();
     } catch {
       // Preserve the original failure.
     }
